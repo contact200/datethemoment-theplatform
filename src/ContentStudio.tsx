@@ -107,7 +107,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
     let audio:AudioContext|undefined
     let saved=0
     try{
-      audio=new AudioContext();await audio.resume()
+      audio=new AudioContext();await audio.resume().catch(()=>{})
       for(let i=0;i<count;i++){
         if(ctl.signal.aborted)break
         const edit=plan(sources,brief,i)

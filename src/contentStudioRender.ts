@@ -19,7 +19,8 @@ function event(target: EventTarget, name: string, signal: AbortSignal, timeout=1
 }
 async function openVideo(url: string, signal: AbortSignal) {
   const v = document.createElement('video')
-  v.preload='auto'; v.playsInline=true
+  v.preload='auto'; v.muted=true; v.playsInline=true
+  v.setAttribute('muted',''); v.setAttribute('playsinline','')
   const ready = event(v,'loadeddata',signal)
   v.src=url
   try { await ready; return v } catch(e) { v.removeAttribute('src');v.load();throw e }
@@ -37,6 +38,20 @@ async function seek(v: HTMLVideoElement, time: number, signal: AbortSignal) {
   const ready = event(v,'seeked',signal)
   v.currentTime=time
   await ready
+}
+async function playMedia(el: HTMLMediaElement) {
+  // Safari (esp. iPad) rejects play() with NotAllowedError once the click's user
+  // activation has expired — which it always has by render time, after the
+  // loadeddata/seeked awaits. Muted + playsInline playback is gesture-exempt, so
+  // retry muted on NotAllowedError; if playback still can't start, continue with
+  // the element paused at its seek frame rather than aborting the whole render.
+  try { await el.play() } catch(e) {
+    if (e instanceof DOMException && e.name==='NotAllowedError') {
+      el.muted=true; el.setAttribute('muted','')
+      if (el instanceof HTMLVideoElement) { el.playsInline=true; el.setAttribute('playsinline','') }
+      await el.play().catch(()=>{})
+    } else throw e
+  }
 }
 export type InspectProgress = { stage: 'reading' | 'analyzing'; framesDone: number; framesTotal: number }
 export async function inspect(file: File, signal: AbortSignal, onProgress?: (p: InspectProgress) => void): Promise<Source> {
@@ -176,10 +191,10 @@ export async function render(shots: Shot[],brief: Brief,narration: File|undefine
         })
         void stopped.catch(()=>{})
         rec.start(250)
-        if(voice) await voice.play()
+        if(voice) await playMedia(voice)
       }
-      if(recorder.state==='paused'){recorder.resume();if(voice&&!voice.ended)await voice.play()}
-      if(media instanceof HTMLVideoElement) await media.play()
+      if(recorder.state==='paused'){recorder.resume();if(voice&&!voice.ended)await playMedia(voice)}
+      if(media instanceof HTMLVideoElement) await playMedia(media)
       const start=performance.now()
       await new Promise<void>((resolve,reject)=>{
         let raf=0
