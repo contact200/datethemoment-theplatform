@@ -38,23 +38,27 @@ async function seek(v: HTMLVideoElement, time: number, signal: AbortSignal) {
   v.currentTime=time
   await ready
 }
-export async function inspect(file: File, signal: AbortSignal): Promise<Source> {
+export type InspectProgress = { stage: 'reading' | 'analyzing'; framesDone: number; framesTotal: number }
+export async function inspect(file: File, signal: AbortSignal, onProgress?: (p: InspectProgress) => void): Promise<Source> {
   const url = URL.createObjectURL(file)
   let video: HTMLVideoElement | undefined
   try {
     check(signal)
     if (file.type.startsWith('image/')) {
+      onProgress?.({stage:'reading',framesDone:0,framesTotal:0})
       const img=await openImage(url,signal)
       return {file,kind:'image',duration:4,width:img.naturalWidth,height:img.naturalHeight,score:0.65,start:0}
     }
     if (!file.type.startsWith('video/')) throw Error('Unsupported media: '+file.name)
+    onProgress?.({stage:'reading',framesDone:0,framesTotal:4})
     video=await openVideo(url,signal)
     const duration=video.duration
     if (!Number.isFinite(duration)||duration<=0||!video.videoWidth) throw Error('Invalid video duration or dimensions')
     const canvas=document.createElement('canvas');canvas.width=48;canvas.height=27
     const ctx=canvas.getContext('2d',{willReadFrequently:true})!
     let best=-1, start=0, prev: Uint8ClampedArray|undefined
-    for (const fraction of [0.08,0.3,0.55,0.8]) {
+    const fractions=[0.08,0.3,0.55,0.8]
+    for (const [fi,fraction] of fractions.entries()) {
       await seek(video,Math.min(duration* fraction,Math.max(0,duration-0.1)),signal)
       ctx.drawImage(video,0,0,48,27)
       const data=ctx.getImageData(0,0,48,27).data
@@ -70,6 +74,7 @@ export async function inspect(file: File, signal: AbortSignal): Promise<Source> 
       const score=0.55*exposure+0.25*Math.min(1,detail/n/45)+0.2*Math.min(1,change/n/45)
       if(score>best){best=score;start=Math.max(0,video.currentTime-0.8)}
       prev=data
+      onProgress?.({stage:'analyzing',framesDone:fi+1,framesTotal:fractions.length})
     }
     return {file,kind:'video',duration,width:video.videoWidth,height:video.videoHeight,score:best,start}
   } finally { if(video){video.pause();video.removeAttribute('src');video.load()} URL.revokeObjectURL(url) }

@@ -16,6 +16,18 @@ const choices=[
   {key:'framing',title:'How should we frame it?',options:['Keep entire frame','Fill frame']},
   {key:'destination',title:'Which calendar channel?',options:['instagram','facebook','tiktok','youtube','linkedin','other']},
 ] as const
+type FileStage='selected'|'reading'|'analyzing'|'ready'|'error'
+type FileStatus={stage:FileStage;frames:number;framesTotal:number;error?:string}
+const fileKey=(f:File)=>f.name+'|'+f.size+'|'+f.lastModified
+function statusText(st:FileStatus) {
+  switch(st.stage){
+    case 'selected': return 'Selected · waiting to inspect'
+    case 'reading': return 'Reading file…'
+    case 'analyzing': return 'Analyzing frames · '+st.frames+' of '+st.framesTotal
+    case 'ready': return 'Ready'
+    case 'error': return 'Could not read · '+(st.error||'unknown error')
+  }
+}
 function localDate(offset=0) {
   const d=new Date();d.setDate(d.getDate()+offset)
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
@@ -34,6 +46,7 @@ export default function ContentStudio({scope,name,onCalendar}:{scope:string;name
   const {drafts,error:storageError}=useStudioDrafts(scope)
   const [brief,setBrief]=useState<Brief>(initial)
   const [files,setFiles]=useState<File[]>([])
+  const [fileStatus,setFileStatus]=useState<Record<string,FileStatus>>({})
   const [sources,setSources]=useState<Source[]>([])
   const [voice,setVoice]=useState<File>()
   const [step,setStep]=useState(0)
@@ -55,7 +68,9 @@ export default function ContentStudio({scope,name,onCalendar}:{scope:string;name
   useEffect(()=>{if(drafts.length&&!files.length&&!didChooseReview){setStep(3);setDidChooseReview(true)}},[drafts.length,files.length,didChooseReview])
   function add(list:File[]) {
     const allowed=list.filter(f=>f.type.startsWith('video/')||f.type.startsWith('image/'))
-    setFiles(old=>[...old,...allowed.filter(f=>!old.some(o=>o.name===f.name&&o.size===f.size&&o.lastModified===f.lastModified))])
+    const merged=[...files,...allowed.filter(f=>!files.some(o=>fileKey(o)===fileKey(f)))]
+    setFiles(merged)
+    setFileStatus(Object.fromEntries(merged.map(f=>[fileKey(f),{stage:'selected' as FileStage,frames:0,framesTotal:0}])))
     setSources([]);setSkipped([]);setStep(0)
     setError(allowed.length===list.length?'':'Only browser-readable video and image files are accepted here. Add narration separately.')
   }
@@ -65,8 +80,16 @@ export default function ContentStudio({scope,name,onCalendar}:{scope:string;name
     try{
       for(const [i,file] of files.entries()){
         if(ctl.signal.aborted)break
+        const key=fileKey(file)
         setMessage('Inspecting '+file.name)
-        try{good.push(await inspect(file,ctl.signal))}catch(e){if(!ctl.signal.aborted)bad.push(file.name+': '+String(e))}
+        setFileStatus(s=>({...s,[key]:{stage:'reading',frames:0,framesTotal:0}}))
+        try{
+          good.push(await inspect(file,ctl.signal,p=>setFileStatus(s=>({...s,[key]:{stage:p.stage,frames:p.framesDone,framesTotal:p.framesTotal}}))))
+          setFileStatus(s=>({...s,[key]:{stage:'ready',frames:s[key]?.framesTotal||0,framesTotal:s[key]?.framesTotal||0}}))
+        }catch(e){
+          if(ctl.signal.aborted){setFileStatus(s=>({...s,[key]:{stage:'selected',frames:0,framesTotal:0}}))}
+          else{bad.push(file.name+': '+String(e));setFileStatus(s=>({...s,[key]:{stage:'error',frames:0,framesTotal:0,error:e instanceof Error?e.message:String(e)}}))}
+        }
         setProgress(Math.round((i+1)/files.length*100))
       }
       if(ctl.signal.aborted)return
@@ -106,7 +129,7 @@ export default function ContentStudio({scope,name,onCalendar}:{scope:string;name
       <section className="cs-panel">
         {step===0&&<><div className="cs-heading"><div><span>01 / SOURCE MATERIAL</span><h2>Drop in your footage.</h2><p>Choose footage from this project. Nothing is sent to your personal archive.</p></div><UploadCloud size={24}/></div>
         <label className="cs-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)add(Array.from(e.dataTransfer.files))}}><UploadCloud size={34}/><strong>Drag and drop videos or photos</strong><small>Or browse from your device · browser-supported formats</small><input type="file" multiple accept="video/*,image/*" disabled={busy} onChange={e=>{add(Array.from(e.target.files||[]));e.currentTarget.value=''}}/><span className="cs-button">Choose files <Plus size={16}/></span></label>
-        <div className="cs-files">{files.map((f,i)=><div key={f.name+i}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small></span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setSources([])}}>Remove</button></div>)}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button></>}
+        <div className="cs-files">{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='reading'||st.stage==='analyzing');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='reading'?' is-indeterminate':'')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button></>}
         {step===1&&<><div className="cs-heading"><div><span>02 / THE CREATIVE BRIEF</span><h2>Tell us what to create.</h2><p>Choose your direction. These settings shape the edit.</p></div></div><label className="cs-field">Video title / opening hook<input value={brief.title} maxLength={100} onChange={e=>setBrief(b=>({...b,title:e.target.value}))} placeholder="e.g. The work nobody sees"/></label>
         <label className="cs-field">Social caption (optional)<textarea rows={3} maxLength={2000} value={brief.caption} onChange={e=>setBrief(b=>({...b,caption:e.target.value}))} placeholder="Caption to accompany the video on your calendar"/></label>
         {choices.map(q=><fieldset key={q.key} className="cs-question" disabled={busy}><legend>{q.title}</legend><div className="cs-options">{q.options.map(o=><button key={o} type="button" className={brief[q.key]===o?'selected':''} aria-pressed={brief[q.key]===o} onClick={()=>setBrief(b=>({...b,[q.key]:o}))}>{o}</button>)}</div></fieldset>)}
@@ -118,7 +141,7 @@ export default function ContentStudio({scope,name,onCalendar}:{scope:string;name
         <div className="cs-fields"><label className="cs-field">Editions<select disabled={busy} value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label className="cs-field">First calendar date<input disabled={busy} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="cs-field">Spacing<select disabled={busy} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))}><option value={1}>Daily</option><option value={2}>Every 2 days</option><option value={3}>Every 3 days</option><option value={7}>Weekly</option></select></label></div>
         {count>1&&<p className="cs-note">Variants rotate ranked sources when possible; chronological and single-source edits may be identical.</p>}
         {!support&&<p className="cs-error">This browser cannot encode canvas video. Open in an up-to-date desktop Chrome or Edge.</p>}<button className="cs-button" disabled={busy||!support||!shots.length||!date||!brief.title.trim()||(brief.audio==='Voiceover'&&!voice)} onClick={()=>void generate()}><Sparkles size={17}/> Render {count} {count===1?'edition':'editions'}</button></>}
-        {step===3&&<><div className="cs-heading"><div><span>04 / CONTENT LIBRARY</span><h2>Your rendered content.</h2><p>Preview, download and move your draft dates. Nothing has been published.</p></div><button className="cs-button" onClick={()=>{setFiles([]);setSources([]);setVoice(undefined);setBrief(initial);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No rendered content yet.</p>}</>}
+        {step===3&&<><div className="cs-heading"><div><span>04 / CONTENT LIBRARY</span><h2>Your rendered content.</h2><p>Preview, download and move your draft dates. Nothing has been published.</p></div><button className="cs-button" onClick={()=>{setFiles([]);setFileStatus({});setSources([]);setVoice(undefined);setBrief(initial);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No rendered content yet.</p>}</>}
       </section>
       <aside className="cs-aside"><section className="cs-panel"><span className="cs-eyebrow">LIVE PROJECT</span><h3>{brief.title||'Untitled project'}</h3><dl><dt>Objective</dt><dd>{brief.goal}</dd><dt>Format</dt><dd>{brief.format} · {brief.quality}</dd><dt>Audio</dt><dd>{brief.audio}</dd><dt>Requested duration</dt><dd>{brief.seconds}s</dd><dt>Readable footage</dt><dd>{sources.length} files</dd></dl></section><section className="cs-panel"><span className="cs-eyebrow">WORKSPACE STATUS</span><h3>Private, local rendering</h3><p>Media analysis uses sampled exposure, detail and scene changes, not speech transcription or semantic AI. Files and drafts stay in this browser. The existing Make.com and archive triggers are unchanged.</p><p>Exports use the browser's supported video encoder (MP4 or WebM). Draft calendar entries are not live publishing jobs.</p></section>{skipped.length>0&&<section className="cs-panel"><h3>Skipped files</h3>{skipped.map(s=><p key={s}>{s}</p>)}</section>}</aside>
     </div>
