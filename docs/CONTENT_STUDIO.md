@@ -19,6 +19,44 @@ The signed-in workspace opens to Video Studio. The existing calendar, Brand Pres
 ## Cloud renderer follow-up
 Use the existing Supabase project and organization membership authorization. Add a private project-scoped upload bucket and job/result records with RLS; use resumable uploads for large files. Dispatch an isolated upload-scoped worker from a trusted server, never expose a GitHub token or Make webhook secret to the browser. Reuse the tested archive analysis, speech timestamps, shot ranking, Hook/Retain/Reward editorial planning, FFmpeg/Remotion renderer and captions, but supply only assets authorized for that job (do not scan the personal archive). Report final results into the calendar and Brand Presence ledger. Preserve the existing Make receiver contract and route only approved output to the correct organization's destination. Verify the exact attachment fields and routing against a test organization before enabling the handoff. No live cloud migration, dispatch credentials, hosting deployment, or callback configuration has been performed by this change.
 
+## Cloud engine hand-off (Video Studio as the trigger)
+
+The Create step also offers **Create video**: Video Studio becomes the
+communication device for the existing GitHub render engine in
+`contact200/datethemoment-motion` — no new pipeline, no changed Make
+contracts.
+
+1. Pick a style (the working styles from the motion repo's
+   `universal-video-registry.json`; stub styles are not listed).
+2. For styles that accept photos (`premium_product_film`, `hormozileads1`),
+   the inspected photos are uploaded to the organization's Supabase storage
+   — bucket `dtm-photos`, path `<organization id>/photos/<uuid>.<ext>`, plus
+   an `assets` row, exactly like the Photo Library — and a 7-day signed URL
+   is minted per file (max 20 files, the engine's explicit-URL limit).
+3. The platform POSTs the gateway's own request JSON —
+   `{ "style": "...", "photo_urls": "url|url", "topic": "..." }` — to the
+   Make webhook in `VITE_MAKE_RENDER_WEBHOOK_URL`. That Make scenario
+   dispatches `universal-video-request.yml`; its router validates the
+   request and dispatches the matching renderer. Per-file status in the
+   Upload step reads Uploading… → Sent to engine. The studio's job ends at
+   that confirmed hand-off.
+4. Finished renders return through the existing Make Receiver
+   (Supabase + Google Sheet + Telegram review), unchanged.
+
+Motion-side note: `owned-photos.mjs` in datethemoment-motion accepts the
+platform's signed `dtm-photos` URLs on the explicit `photo_urls` path (in
+addition to the CSV allowlist); the default library path is untouched.
+That change lives on the motion branch `build/video-studio-trigger` and
+must be merged to `main` (and to the `hormozileads1` branch before that
+style is used) for the loop to run live.
+
+Configuration: set `VITE_MAKE_RENDER_WEBHOOK_URL` in the Netlify site
+environment to the dispatch scenario's Make webhook URL. Until it is set,
+Create video stops with a clear "not connected" message. Note the engine's
+photo path takes photos in v1 — dropped videos are inspected locally but
+are not sent. The first live render also waits on GitHub Actions capacity
+(December quota exhausted; resets January 1).
+
 ## Acceptance checks
 - Upload a short MP4 plus two JPEGs; inspect, choose 9:16 with original sound, render 15 seconds; download and play it.
 - Select a narration file; render with the Voiceover option; verify audio is present and original clip audio is absent.
