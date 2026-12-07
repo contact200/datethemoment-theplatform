@@ -1,6 +1,6 @@
-# Content Studio
+# Video Studio
 
-The signed-in workspace opens to Content Studio. The existing calendar, Brand Presence, Connected Library, Remotion, Caption Studio, and other pages remain available.
+The signed-in workspace opens to Video Studio. The existing calendar, Brand Presence, Connected Library, Remotion, Caption Studio, and other pages remain available.
 
 ## Use it
 1. Choose project video/photo files or drag them into the drop zone.

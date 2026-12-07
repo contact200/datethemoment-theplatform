@@ -30,7 +30,7 @@ function readSaved(): DemoState {
 const nav = [
   { key: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { key: 'schedule', label: 'Schedule', Icon: CalendarDays },
-  { key: 'studio', label: 'Content Studio', Icon: WandSparkles },
+  { key: 'studio', label: 'Video Studio', Icon: WandSparkles },
   { key: 'branding', label: 'Brand Kit', Icon: Palette },
   { key: 'settings', label: 'Settings', Icon: Settings },
 ] as const

@@ -491,7 +491,7 @@ export default function PlatformApp() {
   const graphicEvent = events.find(e => e.id === graphicEventId) || events[0]
   const navigation: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'teams', label: 'Teams', icon: FolderPlus },
-    { id: 'content', label: 'Content Studio', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
+    { id: 'content', label: 'Video Studio', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
     { id: 'photos', label: 'Photography', icon: Camera }, { id: 'branding', label: 'Brand Kit', icon: Palette },
   ]
   return <div className="pl-app">
@@ -666,7 +666,7 @@ export default function PlatformApp() {
     </button>
   </div>
 
-  <p className="pl-muted">Blue video cards are local Content Studio drafts awaiting review, not scheduled publications. {studioStorageError && 'Local drafts unavailable: ' + studioStorageError}</p>
+  <p className="pl-muted">Blue video cards are local Video Studio drafts awaiting review, not scheduled publications. {studioStorageError && 'Local drafts unavailable: ' + studioStorageError}</p>
   <div style={{overflowX: 'auto'}}>
     <div style={{
       display: 'grid',
@@ -706,7 +706,7 @@ export default function PlatformApp() {
             }}>
               <small style={{fontWeight: 700}}>{day}</small>
 
-              {dayDrafts.map(d => <button className="cs-calendar-draft" key={d.id} onClick={() => setView('content')} title="Open Content Studio to review this draft"><strong>{d.title}</strong><small>Video draft · {d.destination}</small></button>)}
+              {dayDrafts.map(d => <button className="cs-calendar-draft" key={d.id} onClick={() => setView('content')} title="Open Video Studio to review this draft"><strong>{d.title}</strong><small>Video draft · {d.destination}</small></button>)}
               {dayEvents.map(e => {
                 const caption = captions.find(
                   c => c.event_id === e.id
@@ -751,7 +751,7 @@ export default function PlatformApp() {
 
   <p className="pl-muted" style={{marginTop: 14}}>
     {dtmMonthEvents.length} scheduled games this month.
-    Select a game to open Content Studio.
+    Select a game to open Video Studio.
   </p>
 </section>
 
