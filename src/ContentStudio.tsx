@@ -106,20 +106,18 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
     }finally{setState('idle');abort.current=null}
   }
   async function createInCloud() {
-    const images=files.filter(f=>f.type.startsWith('image/'))
-    const videos=files.length-images.length
-    if(!images.length){setError('The engine builds from photos — add at least one photo.');return}
+    if(!files.length){setError('Add at least one photo or video.');return}
     setSending(true);setError('');setProgress(0);setStep(0)
-    setMessage('Uploading photos…')
+    setMessage('Uploading media…')
     let uploaded=0
     try{
-      await sendToEngine({scope,files:images,onFile:(file,stage,err)=>{
+      await sendToEngine({scope,files,onFile:(file,stage,err)=>{
         const key=fileKey(file)
         if(stage==='uploading')setFileStatus(s=>({...s,[key]:{stage:'uploading',frames:0,framesTotal:0}}))
-        if(stage==='sent'){uploaded++;setProgress(Math.round(uploaded/Math.max(images.length,1)*100));setFileStatus(s=>({...s,[key]:{stage:'sent',frames:0,framesTotal:0}}))}
+        if(stage==='sent'){uploaded++;setProgress(Math.round(uploaded/Math.max(files.length,1)*100));setFileStatus(s=>({...s,[key]:{stage:'sent',frames:0,framesTotal:0}}))}
         if(stage==='error')setFileStatus(s=>({...s,[key]:{stage:'error',frames:0,framesTotal:0,error:err}}))
       }})
-      setMessage('Sent — the engine is planning your batch. Finished videos come back for review.'+(videos?' '+videos+' video file'+(videos===1?'':'s')+' not sent — the engine takes photos.':''))
+      setMessage('Sent — the engine is planning your batch from everything you dropped. Finished videos come back for review.')
     }catch(e){
       setError(String(e instanceof Error?e.message:e))
       setFileStatus(s=>{const n={...s};for(const k of Object.keys(n))if(n[k].stage==='uploading')n[k]={stage:'ready',frames:0,framesTotal:0};return n})
