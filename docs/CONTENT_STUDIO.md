@@ -29,12 +29,15 @@ contracts.
 1. There is exactly one trigger: `content_engine`, in plan mode. Video
    Studio never names a renderer style — the content engine's planner
    reads the dropped content and decides what to create.
-2. The inspected photos are uploaded to the organization's Supabase storage
-   — bucket `dtm-photos`, path `<organization id>/photos/<uuid>.<ext>`, plus
-   an `assets` row, exactly like the Photo Library — and a 7-day signed URL
-   is minted per file (max 20 files, the engine's explicit-URL limit).
+2. The inspected photos AND videos are uploaded to the organization's
+   Supabase storage — bucket `dtm-photos`, paths
+   `<organization id>/photos/<uuid>.<ext>` and
+   `<organization id>/videos/<uuid>.<ext>`, plus an `assets` row, exactly
+   like the Photo Library — and a 7-day signed URL is minted per file
+   (max 20 per kind, the engine's explicit-URL limit). Create video now
+   needs at least one photo OR video.
 3. The platform POSTs
-   `{ "style": "content_engine", "mode": "plan", "photo_urls": "url|url", "batch_id": "<uuid>" }`
+   `{ "style": "content_engine", "mode": "plan", "photo_urls": "url|url", "video_urls": "url|url", "batch_id": "<uuid>" }`
    to the Make webhook in `VITE_MAKE_RENDER_WEBHOOK_URL`. That Make
    scenario dispatches the content-engine plan workflow in
    datethemoment-motion. Per-file status in the Upload step reads

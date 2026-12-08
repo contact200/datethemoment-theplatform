@@ -7,13 +7,15 @@ import { supabase, configured } from './supabase'
 // dropped content and decides what to create.
 //
 // Flow:
-// 1. Dropped photos are uploaded to the organization's Supabase storage —
-//    same bucket ('dtm-photos'), same path pattern and same 'assets' row
-//    the Photo Library already uses — and a signed URL is minted per file.
+// 1. Dropped photos AND videos are uploaded to the organization's
+//    Supabase storage — same bucket ('dtm-photos'), same 'assets' row
+//    the Photo Library already uses, under '<org>/photos/' and
+//    '<org>/videos/' — and a signed URL is minted per file.
 // 2. The platform POSTs { style: 'content_engine', mode: 'plan',
-//    photo_urls, batch_id } to the Make webhook below. That Make scenario
-//    dispatches the content-engine plan workflow in
-//    contact200/datethemoment-motion.
+//    photo_urls, video_urls, batch_id } to the Make webhook below.
+//    That Make scenario dispatches the content-engine plan workflow in
+//    contact200/datethemoment-motion, which plans from the submitted
+//    media only (album-only — no archive supplement).
 // 3. Finished renders return through the existing Make Receiver
 //    (Supabase + Google Sheet + Telegram review). They do not come back here.
 //
@@ -29,8 +31,10 @@ export const ENGINE_STYLE = 'content_engine'
 export const ENGINE_MODE = 'plan'
 
 // Make accepts at most 20 explicit photo URLs per dispatch
-// (see owned-photos.mjs in datethemoment-motion).
+// (see owned-photos.mjs in datethemoment-motion); videos get the
+// same per-dispatch cap.
 const MAX_PHOTO_URLS = 20
+const MAX_VIDEO_URLS = 20
 // Signed URLs must outlive queue + render time; 7 days is ample.
 const SIGNED_URL_SECONDS = 60 * 60 * 24 * 7
 
@@ -40,18 +44,34 @@ function extensionFor(file: File) {
   if (file.type === 'image/png') return 'png'
   if (file.type === 'image/webp') return 'webp'
   if (file.type === 'image/gif') return 'gif'
-  return 'jpg'
+  if (file.type === 'video/mp4') return 'mp4'
+  if (file.type === 'video/quicktime') return 'mov'
+  if (file.type === 'video/webm') return 'webm'
+  if (file.type === 'video/x-matroska') return 'mkv'
+  // Fall back to the filename's extension when the browser reports a
+  // generic or empty MIME type (common for .mov/.heic off iOS).
+  const fromName = file.name.split('.').pop()?.toLowerCase() || ''
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'mp4', 'mov', 'webm', 'mkv', 'm4v'].includes(fromName)) return fromName
+  return file.type.startsWith('video/') ? 'mp4' : 'jpg'
 }
 
-// Uploads the given image files to the org library and fires the single
-// content_engine plan dispatch. Per-file callbacks report 'uploading' as
-// each file goes up and 'sent' only after the webhook has accepted the
-// whole request — the studio's job ends at that confirmed hand-off.
+function mediaKind(file: File): 'photo' | 'video' {
+  if (file.type.startsWith('video/')) return 'video'
+  if (file.type.startsWith('image/')) return 'photo'
+  // MIME missing: trust the extension.
+  return ['mp4', 'mov', 'webm', 'mkv', 'm4v', 'avi'].includes(extensionFor(file)) ? 'video' : 'photo'
+}
+
+// Uploads the given photo and video files to the org library and
+// fires the single content_engine plan dispatch. Per-file callbacks
+// report 'uploading' as each file goes up and 'sent' only after the
+// webhook has accepted the whole request — the studio's job ends at
+// that confirmed hand-off.
 export async function sendToEngine(opts: {
   scope: string
   files: File[]
   onFile: (file: File, stage: EngineFileStage, error?: string) => void
-}): Promise<{ uploaded: number; dispatched: boolean; batchId: string }> {
+}): Promise<{ photos: number; videos: number; dispatched: boolean; batchId: string }> {
   if (!RENDER_WEBHOOK_URL) {
     throw new Error('Engine not connected yet — the Make dispatch webhook URL is missing (VITE_MAKE_RENDER_WEBHOOK_URL).')
   }
@@ -65,28 +85,38 @@ export async function sendToEngine(opts: {
 
   const batchId = crypto.randomUUID()
 
-  const photoUrls: string[] = []
-  for (const file of opts.files.slice(0, MAX_PHOTO_URLS)) {
+  const photos = opts.files.filter(f => mediaKind(f) === 'photo').slice(0, MAX_PHOTO_URLS)
+  const videos = opts.files.filter(f => mediaKind(f) === 'video').slice(0, MAX_VIDEO_URLS)
+  const sendList = [...photos, ...videos]
+
+  async function uploadOne(file: File): Promise<string> {
+    const kind = mediaKind(file)
     opts.onFile(file, 'uploading')
     try {
-      const path = `${orgId}/photos/${crypto.randomUUID()}.${extensionFor(file)}`
+      const path = `${orgId}/${kind === 'video' ? 'videos' : 'photos'}/${crypto.randomUUID()}.${extensionFor(file)}`
       const { error: storageError } = await client.storage.from('dtm-photos').upload(path, file, { contentType: file.type, upsert: false })
       if (storageError) throw storageError
       const { error: saveError } = await client.from('assets').insert({ organization_id: orgId, filename: file.name, storage_path: path })
       if (saveError) throw saveError
       const { data, error: signError } = await client.storage.from('dtm-photos').createSignedUrl(path, SIGNED_URL_SECONDS)
       if (signError || !data?.signedUrl) throw signError || new Error('Could not create a signed URL.')
-      photoUrls.push(data.signedUrl)
+      return data.signedUrl
     } catch (e) {
       opts.onFile(file, 'error', e instanceof Error ? e.message : String(e))
       throw e
     }
   }
 
+  const photoUrls: string[] = []
+  for (const file of photos) photoUrls.push(await uploadOne(file))
+  const videoUrls: string[] = []
+  for (const file of videos) videoUrls.push(await uploadOne(file))
+
   const payload = {
     style: ENGINE_STYLE,
     mode: ENGINE_MODE,
     photo_urls: photoUrls.join('|'),
+    video_urls: videoUrls.join('|'),
     batch_id: batchId,
   }
 
@@ -97,6 +127,6 @@ export async function sendToEngine(opts: {
   })
   if (!res.ok) throw new Error('Engine webhook answered ' + res.status + '.')
 
-  for (const file of opts.files.slice(0, MAX_PHOTO_URLS)) opts.onFile(file, 'sent')
-  return { uploaded: photoUrls.length, dispatched: true, batchId }
+  for (const file of sendList) opts.onFile(file, 'sent')
+  return { photos: photoUrls.length, videos: videoUrls.length, dispatched: true, batchId }
 }
