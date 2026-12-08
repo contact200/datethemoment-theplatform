@@ -118,6 +118,26 @@ export function plan(sources: Source[], brief: Brief, variant=0): Shot[] {
   }
   return shots
 }
+// Zero-form brief: the studio asks the user nothing. Every setting the
+// local planner/renderer needs is derived from the dropped media itself,
+// using the metadata inspect() already reads (width, height, duration):
+// - format follows the primary clip's orientation — vertical footage is
+//   a reel (9:16), landscape is 16:9, square stays 1:1;
+// - length is the footage's own total duration, so long footage stays
+//   long-form instead of being squeezed into a fixed slot;
+// - title comes from the primary clip's filename;
+// - everything else is a fixed, quiet default (original sound, balanced
+//   pace, full frame kept, 1080p, no title overlay).
+export function deriveBrief(sources: Source[]): Brief {
+  const fallback: Brief = { title: 'Untitled', goal: 'Highlights / hype', pace: 'Balanced', format: '16:9', seconds: 30, audio: 'Original sound', framing: 'Keep entire frame', destination: 'instagram', titles: false, quality: '1080p', caption: '' }
+  if (!sources.length) return fallback
+  const primary = sources.find(s => s.kind === 'video') || sources[0]
+  const format = primary.height > primary.width ? '9:16' : primary.width > primary.height ? '16:9' : '1:1'
+  const total = sources.reduce((sum, s) => sum + s.duration, 0)
+  const seconds = Math.max(5, Math.round(total))
+  const title = primary.file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Untitled'
+  return { ...fallback, format, seconds, title }
+}
 export function renderSupport() {
   return typeof MediaRecorder!=='undefined' && typeof HTMLCanvasElement.prototype.captureStream==='function' && typeof AudioContext!=='undefined'
 }

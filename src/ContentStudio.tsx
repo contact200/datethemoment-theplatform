@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Download, Film, Plus, Sparkles, UploadCloud } from 'lucide-react'
-import { inspect, plan, render, renderSupport } from './contentStudioRender'
-import type { Brief, Source } from './contentStudioRender'
+import { deriveBrief, inspect, plan, render, renderSupport } from './contentStudioRender'
+import type { Source } from './contentStudioRender'
 import { removeStudioDraft, saveStudioDraft, useStudioDrafts } from './contentStudioStore'
 import type { StudioDraft } from './contentStudioStore'
 import { sendToEngine } from './lib/engine'
 import ArchivePanel from './ArchivePanel'
 import './ContentStudio.css'
 
-const initial: Brief={title:'',goal:'Highlights / hype',pace:'Fast / energetic',format:'9:16',seconds:30,audio:'Original sound',framing:'Keep entire frame',destination:'instagram',titles:true,quality:'1080p',caption:''}
-const choices=[
-  {key:'goal',title:'Type',options:['Highlights / hype','Story / recap','Talking to camera','Brand promotion','Photo montage']},
-  {key:'pace',title:'Pace',options:['Fast / energetic','Balanced','Slow / cinematic']},
-  {key:'format',title:'Format',options:['9:16','16:9','1:1','4:5']},
-  {key:'quality',title:'Quality',options:['1080p','720p']},
-  {key:'audio',title:'Audio',options:['Original sound','Voiceover','Silent']},
-  {key:'framing',title:'Framing',options:['Keep entire frame','Fill frame']},
-  {key:'destination',title:'Channel',options:['instagram','facebook','tiktok','youtube','linkedin','other']},
-] as const
 type FileStage='selected'|'reading'|'analyzing'|'ready'|'uploading'|'sent'|'error'
 type FileStatus={stage:FileStage;frames:number;framesTotal:number;error?:string}
 const fileKey=(f:File)=>f.name+'|'+f.size+'|'+f.lastModified
@@ -48,11 +38,11 @@ function DraftCard({draft,onError}:{draft:StudioDraft;onError:(s:string)=>void})
 }
 export default function ContentStudio({scope,onCalendar}:{scope:string;name:string;onCalendar:()=>void}) {
   const {drafts,error:storageError}=useStudioDrafts(scope)
-  const [brief,setBrief]=useState<Brief>(initial)
   const [files,setFiles]=useState<File[]>([])
   const [fileStatus,setFileStatus]=useState<Record<string,FileStatus>>({})
   const [sources,setSources]=useState<Source[]>([])
-  const [voice,setVoice]=useState<File>()
+  // Zero-form: no brief form. Settings are derived from the footage itself.
+  const brief=deriveBrief(sources)
   const [step,setStep]=useState(0)
   const [didChooseReview,setDidChooseReview]=useState(false)
   const [count,setCount]=useState(1)
@@ -71,7 +61,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
   const shots=plan(sources,brief)
   const duration=shots.reduce((sum,s)=>sum+s.seconds,0)
   useEffect(()=>()=>abort.current?.abort(),[])
-  useEffect(()=>{if(drafts.length&&!files.length&&!didChooseReview){setStep(3);setDidChooseReview(true)}},[drafts.length,files.length,didChooseReview])
+  useEffect(()=>{if(drafts.length&&!files.length&&!didChooseReview){setStep(2);setDidChooseReview(true)}},[drafts.length,files.length,didChooseReview])
   useEffect(()=>{if(files.length)filesRef.current?.scrollIntoView({behavior:'smooth',block:'nearest'})},[files.length])
   function add(list:File[]) {
     const allowed=list.filter(f=>f.type.startsWith('video/')||f.type.startsWith('image/'))
@@ -125,7 +115,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
     }finally{setSending(false)}
   }
   async function generate() {
-    if(!support||!shots.length||!date||!brief.title.trim()||(brief.audio==='Voiceover'&&!voice))return
+    if(!support||!shots.length||!date)return
     const ctl=new AbortController();abort.current=ctl;setState('rendering');setError('');setProgress(0)
     let audio:AudioContext|undefined
     let saved=0
@@ -135,38 +125,30 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
         if(ctl.signal.aborted)break
         const edit=plan(sources,brief,i)
         setMessage('Rendering edition '+(i+1)+' of '+count+' — keep this tab open')
-        const result=await render(edit,brief,voice,audio,ctl.signal,p=>setProgress(Math.round((i*100+p)/count)))
+        const result=await render(edit,brief,undefined,audio,ctl.signal,p=>setProgress(Math.round((i*100+p)/count)))
         if(ctl.signal.aborted)break
         await saveStudioDraft({scope,id:crypto.randomUUID(),title:brief.title.trim()+(count>1?' · '+(i+1):''),date:dateAfter(date,i*interval),caption:brief.caption.trim()||brief.title.trim(),destination:brief.destination,format:brief.format,duration:result.duration,mime:result.blob.type,media:result.blob,created:Date.now()})
         saved++
       }
       setMessage(saved+' rendered draft'+(saved===1?'':'s')+' added to your calendar on this device.')
-      if(saved)setStep(3)
+      if(saved)setStep(2)
     }catch(e){if(!ctl.signal.aborted)setError(String(e)+' · '+saved+' draft(s) saved.')}
     finally{if(audio)await audio.close().catch(()=>{});setState('idle');abort.current=null}
   }
   return <div className="cs">
     <header className="cs-hero"><h1>Video Studio</h1><button className="cs-button cs-light" onClick={onCalendar} disabled={busy}><CalendarDays size={18}/> Open calendar</button></header>
-    <nav className="cs-steps" aria-label="Studio steps">{['Upload','Create','Plan','Review','Archive'].map((s,i)=><button key={s} disabled={busy||(i>0&&i<3&&!sources.length)||(i===3&&!drafts.length)} aria-current={step===i?'step':undefined} className={step===i?'current':''} onClick={()=>setStep(i)}>{s}</button>)}</nav>
+    <nav className="cs-steps" aria-label="Studio steps">{['Upload','Plan','Review','Archive'].map((s,i)=><button key={s} disabled={busy||(i>0&&i<2&&!sources.length)||(i===2&&!drafts.length)} aria-current={step===i?'step':undefined} className={step===i?'current':''} onClick={()=>setStep(i)}>{s}</button>)}</nav>
     {(error||storageError)&&<div className="cs-error" role="alert">{error||storageError}</div>}
     {message&&<div className="cs-status" role="status">{message}{busy&&<><progress max={100} value={progress}/><button className="cs-link" onClick={()=>abort.current?.abort()}>Cancel</button></>}</div>}
     <div className="cs-main">
-      {step===4?<ArchivePanel scope={scope}/>:<section className="cs-panel">
+      {step===3?<ArchivePanel scope={scope}/>:<section className="cs-panel">
         {step===0&&<><div className="cs-heading"><h2>Drop in your footage</h2><UploadCloud size={24}/></div>
         <label className="cs-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)add(Array.from(e.dataTransfer.files))}}><UploadCloud size={34}/><strong>Drag and drop videos or photos</strong><small>or browse</small><input type="file" multiple accept="video/*,image/*" disabled={busy} onChange={e=>{add(Array.from(e.target.files||[]));e.currentTarget.value=''}}/><span className="cs-button">Choose files <Plus size={16}/></span></label>
-        <div className="cs-files" ref={filesRef}>{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='selected'||st.stage==='reading'||st.stage==='analyzing'||st.stage==='uploading');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='analyzing'?'':' is-indeterminate')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button></>}
-        {step===1&&<><div className="cs-heading"><h2>Create</h2></div><label className="cs-field">Title<input value={brief.title} maxLength={100} onChange={e=>setBrief(b=>({...b,title:e.target.value}))}/></label>
-        <label className="cs-field">Caption (optional)<textarea rows={3} maxLength={2000} value={brief.caption} onChange={e=>setBrief(b=>({...b,caption:e.target.value}))}/></label>
-        {choices.map(q=><fieldset key={q.key} className="cs-question" disabled={busy}><legend>{q.title}</legend><div className="cs-options">{q.options.map(o=><button key={o} type="button" className={brief[q.key]===o?'selected':''} aria-pressed={brief[q.key]===o} onClick={()=>setBrief(b=>({...b,[q.key]:o}))}>{o}</button>)}</div></fieldset>)}
-        <fieldset className="cs-question"><legend>Duration</legend><div className="cs-options">{[15,30,60,90].map(n=><button key={n} aria-pressed={brief.seconds===n} className={brief.seconds===n?'selected':''} onClick={()=>setBrief(b=>({...b,seconds:n}))}>{n}s</button>)}</div></fieldset>
-        {brief.audio==='Voiceover'&&<label className="cs-field">Narration<input type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>{voice?.name}</label>}
-        <label className="cs-check"><input type="checkbox" checked={brief.titles} onChange={e=>setBrief(b=>({...b,titles:e.target.checked}))}/> Title overlay</label>
-        <button className="cs-button" disabled={!brief.title.trim()||(brief.audio==='Voiceover'&&!voice)} onClick={()=>setStep(2)}>Next</button>
-        <button className="cs-button" disabled={busy} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
-        {step===2&&<><div className="cs-heading"><h2>Plan</h2></div><div className="cs-timeline">{shots.map((s,i)=><div key={i}><strong>{String(i+1).padStart(2,'0')}</strong><span>{s.source.file.name}<small>{s.start.toFixed(1)}s start · {s.seconds.toFixed(1)}s edit</small></span><span>{s.source.width} × {s.source.height}</span></div>)}</div><p className="cs-note">Estimated {duration.toFixed(1)}s of {brief.seconds}s requested.</p>
+        <div className="cs-files" ref={filesRef}>{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='selected'||st.stage==='reading'||st.stage==='analyzing'||st.stage==='uploading');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='analyzing'?'':' is-indeterminate')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button><button className="cs-button" disabled={busy||!files.length} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
+        {step===1&&<><div className="cs-heading"><h2>Plan</h2></div><div className="cs-timeline">{shots.map((s,i)=><div key={i}><strong>{String(i+1).padStart(2,'0')}</strong><span>{s.source.file.name}<small>{s.start.toFixed(1)}s start · {s.seconds.toFixed(1)}s edit</small></span><span>{s.source.width} × {s.source.height}</span></div>)}</div><p className="cs-note">Estimated {duration.toFixed(1)}s · {brief.format} · set from your footage.</p>
         <div className="cs-fields"><label className="cs-field">Editions<select disabled={busy} value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label className="cs-field">Date<input disabled={busy} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="cs-field">Spacing<select disabled={busy} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))}><option value={1}>Daily</option><option value={2}>Every 2 days</option><option value={3}>Every 3 days</option><option value={7}>Weekly</option></select></label></div>
-        {!support&&<p className="cs-error">This browser can't render video.</p>}<button className="cs-button" disabled={busy||!support||!shots.length||!date||!brief.title.trim()||(brief.audio==='Voiceover'&&!voice)} onClick={()=>void generate()}><Sparkles size={17}/> Render {count} {count===1?'edition':'editions'}</button></>}
-        {step===3&&<><div className="cs-heading"><h2>Review</h2><button className="cs-button" onClick={()=>{setFiles([]);setFileStatus({});setSources([]);setVoice(undefined);setBrief(initial);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No drafts yet.</p>}</>}
+        {!support&&<p className="cs-error">This browser can't render video.</p>}<button className="cs-button" disabled={busy||!support||!shots.length||!date} onClick={()=>void generate()}><Sparkles size={17}/> Render {count} {count===1?'edition':'editions'}</button><button className="cs-button" disabled={busy} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
+        {step===2&&<><div className="cs-heading"><h2>Review</h2><button className="cs-button" onClick={()=>{setFiles([]);setFileStatus({});setSources([]);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No drafts yet.</p>}</>}
       </section>}
 {skipped.length>0&&<aside className="cs-aside"><section className="cs-panel"><h3>Skipped files</h3>{skipped.map(s=><p key={s}>{s}</p>)}</section></aside>}
     </div>
