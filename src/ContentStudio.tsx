@@ -8,7 +8,7 @@ import { sendToEngine } from './lib/engine'
 import ArchivePanel from './ArchivePanel'
 import './ContentStudio.css'
 
-type FileStage='selected'|'reading'|'analyzing'|'ready'|'uploading'|'sent'|'error'
+type FileStage='selected'|'reading'|'analyzing'|'ready'|'uploading'|'uploaded'|'sent'|'error'
 type FileStatus={stage:FileStage;frames:number;framesTotal:number;error?:string}
 const fileKey=(f:File)=>f.name+'|'+f.size+'|'+f.lastModified
 function statusText(st:FileStatus) {
@@ -18,6 +18,7 @@ function statusText(st:FileStatus) {
     case 'analyzing': return 'Analyzing frames · '+st.frames+' of '+st.framesTotal
     case 'ready': return 'Ready'
     case 'uploading': return 'Uploading…'
+    case 'uploaded': return 'Uploaded'
     case 'sent': return 'Sent to engine'
     case 'error': return 'Could not read · '+(st.error||'unknown error')
   }
@@ -105,6 +106,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
       await sendToEngine({scope,files,onFile:(file,stage,err)=>{
         const key=fileKey(file)
         if(stage==='uploading')setFileStatus(s=>({...s,[key]:{stage:'uploading',frames:0,framesTotal:0}}))
+        if(stage==='uploaded')setFileStatus(s=>({...s,[key]:{stage:'uploaded',frames:0,framesTotal:0}}))
         if(stage==='sent'){uploaded++;setProgress(Math.round(uploaded/Math.max(files.length,1)*100));setFileStatus(s=>({...s,[key]:{stage:'sent',frames:0,framesTotal:0}}))}
         if(stage==='error')setFileStatus(s=>({...s,[key]:{stage:'error',frames:0,framesTotal:0,error:err}}))
       }})
