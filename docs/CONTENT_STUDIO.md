@@ -59,6 +59,28 @@ photo path takes photos in v1 — dropped videos are inspected locally but
 are not sent. The first live render also waits on GitHub Actions capacity
 (December quota exhausted; resets January 1).
 
+## The Archive (depot) — phase 2
+
+Everything dropped into Video Studio persists — the file in the
+`dtm-photos` bucket plus an `assets` row — and the studio's fifth
+step, **Archive**, is where it all lives:
+
+- The screen lists every uploaded clip and photo for the
+  organization, grouped **By date** (upload day) or **By idea**
+  (the topics the content engine extracted from the clip).
+- Each clip shows what the engine's analysis recorded for it: scene
+  tags (what it shows), topics/ideas, tone, the strongest spoken
+  lines with timestamps, and the full transcript behind a tap.
+- Analysis rows live in the `content_archive` table (migration:
+  `supabase/migrations/20261208120000_content_archive.sql`) and are
+  written by the engine's archive sync in GitHub Actions
+  (service-role key there only — the browser reads with the
+  publishable key and can never write analysis). A clip whose
+  analysis has not been synced yet is listed as "Analysis pending";
+  it is never hidden and never substituted.
+- The archive is built only from this organization's own uploads.
+  Nothing scans the personal archive or Drive.
+
 ## Acceptance checks
 - Upload a short MP4 plus two JPEGs; inspect, choose 9:16 with original sound, render 15 seconds; download and play it.
 - Select a narration file; render with the Voiceover option; verify audio is present and original clip audio is absent.

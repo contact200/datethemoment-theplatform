@@ -5,6 +5,7 @@ import type { Brief, Source } from './contentStudioRender'
 import { removeStudioDraft, saveStudioDraft, useStudioDrafts } from './contentStudioStore'
 import type { StudioDraft } from './contentStudioStore'
 import { sendToEngine } from './lib/engine'
+import ArchivePanel from './ArchivePanel'
 import './ContentStudio.css'
 
 const initial: Brief={title:'',goal:'Highlights / hype',pace:'Fast / energetic',format:'9:16',seconds:30,audio:'Original sound',framing:'Keep entire frame',destination:'instagram',titles:true,quality:'1080p',caption:''}
@@ -146,11 +147,11 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
   }
   return <div className="cs">
     <header className="cs-hero"><h1>Video Studio</h1><button className="cs-button cs-light" onClick={onCalendar} disabled={busy}><CalendarDays size={18}/> Open calendar</button></header>
-    <nav className="cs-steps" aria-label="Studio steps">{['Upload','Create','Plan','Review'].map((s,i)=><button key={s} disabled={busy||(i>0&&i<3&&!sources.length)||(i===3&&!drafts.length)} aria-current={step===i?'step':undefined} className={step===i?'current':''} onClick={()=>setStep(i)}>{s}</button>)}</nav>
+    <nav className="cs-steps" aria-label="Studio steps">{['Upload','Create','Plan','Review','Archive'].map((s,i)=><button key={s} disabled={busy||(i>0&&i<3&&!sources.length)||(i===3&&!drafts.length)} aria-current={step===i?'step':undefined} className={step===i?'current':''} onClick={()=>setStep(i)}>{s}</button>)}</nav>
     {(error||storageError)&&<div className="cs-error" role="alert">{error||storageError}</div>}
     {message&&<div className="cs-status" role="status">{message}{busy&&<><progress max={100} value={progress}/><button className="cs-link" onClick={()=>abort.current?.abort()}>Cancel</button></>}</div>}
     <div className="cs-main">
-      <section className="cs-panel">
+      {step===4?<ArchivePanel scope={scope}/>:<section className="cs-panel">
         {step===0&&<><div className="cs-heading"><h2>Drop in your footage</h2><UploadCloud size={24}/></div>
         <label className="cs-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)add(Array.from(e.dataTransfer.files))}}><UploadCloud size={34}/><strong>Drag and drop videos or photos</strong><small>or browse</small><input type="file" multiple accept="video/*,image/*" disabled={busy} onChange={e=>{add(Array.from(e.target.files||[]));e.currentTarget.value=''}}/><span className="cs-button">Choose files <Plus size={16}/></span></label>
         <div className="cs-files" ref={filesRef}>{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='selected'||st.stage==='reading'||st.stage==='analyzing'||st.stage==='uploading');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='analyzing'?'':' is-indeterminate')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button></>}
@@ -166,7 +167,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
         <div className="cs-fields"><label className="cs-field">Editions<select disabled={busy} value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label className="cs-field">Date<input disabled={busy} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="cs-field">Spacing<select disabled={busy} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))}><option value={1}>Daily</option><option value={2}>Every 2 days</option><option value={3}>Every 3 days</option><option value={7}>Weekly</option></select></label></div>
         {!support&&<p className="cs-error">This browser can't render video.</p>}<button className="cs-button" disabled={busy||!support||!shots.length||!date||!brief.title.trim()||(brief.audio==='Voiceover'&&!voice)} onClick={()=>void generate()}><Sparkles size={17}/> Render {count} {count===1?'edition':'editions'}</button></>}
         {step===3&&<><div className="cs-heading"><h2>Review</h2><button className="cs-button" onClick={()=>{setFiles([]);setFileStatus({});setSources([]);setVoice(undefined);setBrief(initial);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No drafts yet.</p>}</>}
-      </section>
+      </section>}
 {skipped.length>0&&<aside className="cs-aside"><section className="cs-panel"><h3>Skipped files</h3>{skipped.map(s=><p key={s}>{s}</p>)}</section></aside>}
     </div>
   </div>
