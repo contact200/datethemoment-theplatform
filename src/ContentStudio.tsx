@@ -4,7 +4,7 @@ import { inspect, plan, render, renderSupport } from './contentStudioRender'
 import type { Brief, Source } from './contentStudioRender'
 import { removeStudioDraft, saveStudioDraft, useStudioDrafts } from './contentStudioStore'
 import type { StudioDraft } from './contentStudioStore'
-import { DEFAULT_ENGINE_STYLE, ENGINE_STYLES, sendToEngine } from './lib/engine'
+import { sendToEngine } from './lib/engine'
 import './ContentStudio.css'
 
 const initial: Brief={title:'',goal:'Highlights / hype',pace:'Fast / energetic',format:'9:16',seconds:30,audio:'Original sound',framing:'Keep entire frame',destination:'instagram',titles:true,quality:'1080p',caption:''}
@@ -58,7 +58,6 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
   const [date,setDate]=useState(localDate)
   const [interval,setIntervalDays]=useState(1)
   const [state,setState]=useState<'idle'|'analyzing'|'rendering'>('idle')
-  const [engineStyle,setEngineStyle]=useState(DEFAULT_ENGINE_STYLE.value)
   const [sending,setSending]=useState(false)
   const [progress,setProgress]=useState(0)
   const [message,setMessage]=useState('')
@@ -107,21 +106,20 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
     }finally{setState('idle');abort.current=null}
   }
   async function createInCloud() {
-    const style=ENGINE_STYLES.find(s=>s.value===engineStyle)||DEFAULT_ENGINE_STYLE
     const images=files.filter(f=>f.type.startsWith('image/'))
     const videos=files.length-images.length
-    if(style.acceptsPhotos&&!images.length){setError('The cloud engine builds from photos — add at least one photo.');return}
+    if(!images.length){setError('The engine builds from photos — add at least one photo.');return}
     setSending(true);setError('');setProgress(0);setStep(0)
-    setMessage(style.acceptsPhotos?'Uploading photos…':'Sending to engine…')
+    setMessage('Uploading photos…')
     let uploaded=0
     try{
-      await sendToEngine({scope,style,topic:brief.title,files:images,onFile:(file,stage,err)=>{
+      await sendToEngine({scope,files:images,onFile:(file,stage,err)=>{
         const key=fileKey(file)
         if(stage==='uploading')setFileStatus(s=>({...s,[key]:{stage:'uploading',frames:0,framesTotal:0}}))
         if(stage==='sent'){uploaded++;setProgress(Math.round(uploaded/Math.max(images.length,1)*100));setFileStatus(s=>({...s,[key]:{stage:'sent',frames:0,framesTotal:0}}))}
         if(stage==='error')setFileStatus(s=>({...s,[key]:{stage:'error',frames:0,framesTotal:0,error:err}}))
       }})
-      setMessage('Sent — rendering in the cloud. Finished videos come back for review.'+(videos?' '+videos+' video file'+(videos===1?'':'s')+' not sent — the engine takes photos.':''))
+      setMessage('Sent — the engine is planning your batch. Finished videos come back for review.'+(videos?' '+videos+' video file'+(videos===1?'':'s')+' not sent — the engine takes photos.':''))
     }catch(e){
       setError(String(e instanceof Error?e.message:e))
       setFileStatus(s=>{const n={...s};for(const k of Object.keys(n))if(n[k].stage==='uploading')n[k]={stage:'ready',frames:0,framesTotal:0};return n})
@@ -165,7 +163,6 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
         {brief.audio==='Voiceover'&&<label className="cs-field">Narration<input type="file" accept="audio/*" onChange={e=>setVoice(e.target.files?.[0])}/>{voice?.name}</label>}
         <label className="cs-check"><input type="checkbox" checked={brief.titles} onChange={e=>setBrief(b=>({...b,titles:e.target.checked}))}/> Title overlay</label>
         <button className="cs-button" disabled={!brief.title.trim()||(brief.audio==='Voiceover'&&!voice)} onClick={()=>setStep(2)}>Next</button>
-        <label className="cs-field">Style<select disabled={busy} value={engineStyle} onChange={e=>setEngineStyle(e.target.value)}>{ENGINE_STYLES.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
         <button className="cs-button" disabled={busy} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
         {step===2&&<><div className="cs-heading"><h2>Plan</h2></div><div className="cs-timeline">{shots.map((s,i)=><div key={i}><strong>{String(i+1).padStart(2,'0')}</strong><span>{s.source.file.name}<small>{s.start.toFixed(1)}s start · {s.seconds.toFixed(1)}s edit</small></span><span>{s.source.width} × {s.source.height}</span></div>)}</div><p className="cs-note">Estimated {duration.toFixed(1)}s of {brief.seconds}s requested.</p>
         <div className="cs-fields"><label className="cs-field">Editions<select disabled={busy} value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label className="cs-field">Date<input disabled={busy} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="cs-field">Spacing<select disabled={busy} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))}><option value={1}>Daily</option><option value={2}>Every 2 days</option><option value={3}>Every 3 days</option><option value={7}>Weekly</option></select></label></div>

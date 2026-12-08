@@ -26,20 +26,20 @@ communication device for the existing GitHub render engine in
 `contact200/datethemoment-motion` — no new pipeline, no changed Make
 contracts.
 
-1. Pick a style (the working styles from the motion repo's
-   `universal-video-registry.json`; stub styles are not listed).
-2. For styles that accept photos (`premium_product_film`, `hormozileads1`),
-   the inspected photos are uploaded to the organization's Supabase storage
+1. There is exactly one trigger: `content_engine`, in plan mode. Video
+   Studio never names a renderer style — the content engine's planner
+   reads the dropped content and decides what to create.
+2. The inspected photos are uploaded to the organization's Supabase storage
    — bucket `dtm-photos`, path `<organization id>/photos/<uuid>.<ext>`, plus
    an `assets` row, exactly like the Photo Library — and a 7-day signed URL
    is minted per file (max 20 files, the engine's explicit-URL limit).
-3. The platform POSTs the gateway's own request JSON —
-   `{ "style": "...", "photo_urls": "url|url", "topic": "..." }` — to the
-   Make webhook in `VITE_MAKE_RENDER_WEBHOOK_URL`. That Make scenario
-   dispatches `universal-video-request.yml`; its router validates the
-   request and dispatches the matching renderer. Per-file status in the
-   Upload step reads Uploading… → Sent to engine. The studio's job ends at
-   that confirmed hand-off.
+3. The platform POSTs
+   `{ "style": "content_engine", "mode": "plan", "photo_urls": "url|url", "batch_id": "<uuid>" }`
+   to the Make webhook in `VITE_MAKE_RENDER_WEBHOOK_URL`. That Make
+   scenario dispatches the content-engine plan workflow in
+   datethemoment-motion. Per-file status in the Upload step reads
+   Uploading… → Sent to engine. The studio's job ends at that confirmed
+   hand-off.
 4. Finished renders return through the existing Make Receiver
    (Supabase + Google Sheet + Telegram review), unchanged.
 
@@ -47,8 +47,7 @@ Motion-side note: `owned-photos.mjs` in datethemoment-motion accepts the
 platform's signed `dtm-photos` URLs on the explicit `photo_urls` path (in
 addition to the CSV allowlist); the default library path is untouched.
 That change lives on the motion branch `build/video-studio-trigger` and
-must be merged to `main` (and to the `hormozileads1` branch before that
-style is used) for the loop to run live.
+must be merged to `main` for the loop to run live.
 
 Configuration: set `VITE_MAKE_RENDER_WEBHOOK_URL` in the Netlify site
 environment to the dispatch scenario's Make webhook URL. Until it is set,
