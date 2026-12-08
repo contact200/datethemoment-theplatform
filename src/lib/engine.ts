@@ -38,7 +38,7 @@ const MAX_VIDEO_URLS = 20
 // Signed URLs must outlive queue + render time; 7 days is ample.
 const SIGNED_URL_SECONDS = 60 * 60 * 24 * 7
 
-export type EngineFileStage = 'uploading' | 'sent' | 'error'
+export type EngineFileStage = 'uploading' | 'uploaded' | 'sent' | 'error'
 
 function extensionFor(file: File) {
   if (file.type === 'image/png') return 'png'
@@ -64,9 +64,10 @@ function mediaKind(file: File): 'photo' | 'video' {
 
 // Uploads the given photo and video files to the org library and
 // fires the single content_engine plan dispatch. Per-file callbacks
-// report 'uploading' as each file goes up and 'sent' only after the
-// webhook has accepted the whole request — the studio's job ends at
-// that confirmed hand-off.
+// report 'uploading' as each file goes up, 'uploaded' the moment that
+// file is durably stored and its signed URL minted, and 'sent' for
+// every file only after the webhook has accepted the whole request —
+// the studio's job ends at that confirmed hand-off.
 export async function sendToEngine(opts: {
   scope: string
   files: File[]
@@ -100,6 +101,7 @@ export async function sendToEngine(opts: {
       if (saveError) throw saveError
       const { data, error: signError } = await client.storage.from('dtm-photos').createSignedUrl(path, SIGNED_URL_SECONDS)
       if (signError || !data?.signedUrl) throw signError || new Error('Could not create a signed URL.')
+      opts.onFile(file, 'uploaded')
       return data.signedUrl
     } catch (e) {
       opts.onFile(file, 'error', e instanceof Error ? e.message : String(e))
