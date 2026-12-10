@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Archive, Film, Image as ImageIcon } from 'lucide-react'
 import { fetchArchive, formatDuration, formatStamp, groupByDate, groupByTopic } from './lib/archive'
 import type { ArchiveClip } from './lib/archive'
+import { fetchContentTracker } from './lib/contentTracker'
+import type { ContentTracker } from './lib/contentTracker'
 import './ArchivePanel.css'
 
 // The Archive screen — the depot. Every clip and photo the studio
@@ -65,10 +67,12 @@ export default function ArchivePanel({ scope }: { scope: string }) {
     return () => { alive = false }
   }, [scope])
 
+  const [tracker, setTracker] = useState<ContentTracker | null>(null)
+  useEffect(() => { void fetchContentTracker().then(setTracker) }, [])
   const groups = mode === 'date' ? groupByDate(clips) : groupByTopic(clips)
 
   return <section className="cs-panel ca">
-    <div className="cs-heading"><h2>Archive</h2><Archive size={24} /></div>
+    <div className="cs-heading"><h2>Archive</h2>{tracker && <p>{tracker.total_files} files / {tracker.total_segments} segments · {tracker.used_files} used · {tracker.left_files} left</p>}<Archive size={24} /></div>
     <div className="cs-options" role="group" aria-label="Group archive by">
       <button type="button" className={mode === 'date' ? 'selected' : ''} aria-pressed={mode === 'date'} onClick={() => setMode('date')}>By date</button>
       <button type="button" className={mode === 'topic' ? 'selected' : ''} aria-pressed={mode === 'topic'} onClick={() => setMode('topic')}>By idea</button>
