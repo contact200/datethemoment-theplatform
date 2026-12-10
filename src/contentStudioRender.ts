@@ -1,6 +1,9 @@
 export type Source = { file: File; kind: 'video' | 'image'; duration: number; width: number; height: number; score: number; start: number }
 export type Brief = { title: string; goal: string; pace: string; format: string; seconds: number; audio: string; framing: string; destination: string; titles: boolean; quality: string; caption: string }
-export type Shot = { source: Source; start: number; seconds: number }
+export const editorialReel = "Editorial matchday reel"
+export const editorialReelSeconds = 8.4
+
+export type Shot = { source: Source; start: number; seconds: number; editorial?: { direction: 1 | -1; revealSeconds: number } }
 export const dimensions = (format: string, quality='1080p') => { const short=quality==='720p'?720:1080; const long=Math.round(short*16/9); return format==='16:9'?[long,short]:format==='1:1'?[short,short]:format==='4:5'?[short,Math.round(short*5/4)]:[short,long] }
 function check(signal: AbortSignal) { if (signal.aborted) throw new DOMException('Cancelled','AbortError') }
 function event(target: EventTarget, name: string, signal: AbortSignal, timeout=15000): Promise<void> {
@@ -95,6 +98,24 @@ export async function inspect(file: File, signal: AbortSignal, onProgress?: (p: 
   } finally { if(video){video.pause();video.removeAttribute('src');video.load()} URL.revokeObjectURL(url) }
 }
 export function plan(sources: Source[], brief: Brief, variant=0): Shot[] {
+  if (brief.goal === editorialReel) {
+    if (!sources.length) return []
+    let seed = variant >>> 0
+    const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+    const opener = variant % sources.length
+    const remaining = sources.filter((_, index) => index !== opener)
+    for (let i = remaining.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); const shot = remaining[i]; remaining[i] = remaining[j]; remaining[j] = shot }
+    const selected = [sources[opener], ...remaining.slice(0, 7)]
+    const weights = selected.map((_, index) => { const beat = 0.82 + next() * 0.36; return index === selected.length - 1 ? beat + 0.48 : beat })
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
+    return selected.map<Shot>((source, index) => {
+      const target = editorialReelSeconds * weights[index] / totalWeight
+      const seconds = source.kind === "image" ? target : Math.min(target, source.duration)
+      const start = source.kind === "image" ? 0 : Math.max(0, Math.min(source.start, source.duration - seconds))
+      const direction = (variant + index) % 2 === 0 ? 1 : -1
+      return { source, start, seconds, editorial: { direction, revealSeconds: 0.12 + next() * 0.14 } }
+    })
+  }
   const chronological=brief.goal==='Story / recap'||brief.goal==='Talking to camera'
   const ordered=chronological?[...sources]:[...sources].sort((a,b)=>b.score-a.score)
   const offset=chronological?0:variant%Math.max(1,ordered.length)
@@ -163,6 +184,30 @@ function draw(ctx: CanvasRenderingContext2D, media: HTMLVideoElement|HTMLImageEl
     const shown=lines.slice(0,3);const gap=Math.min(w*.074,h*.09);shown.forEach((l,i)=>ctx.fillText(l,w/2,h*.82+(i-(shown.length-1)/2)*gap,w*.84))
   }
 }
+function drawEditorial(ctx: CanvasRenderingContext2D, media: HTMLVideoElement | HTMLImageElement, shot: Shot, brief: Brief, elapsed: number, index: number) {
+  const { width, height } = ctx.canvas
+  const reveal = Math.min(1, elapsed / Math.min(shot.editorial?.revealSeconds ?? 0.2, shot.seconds * 0.35))
+  const direction = shot.editorial?.direction ?? 1
+  const slide = (1 - reveal) ** 3 * width
+  const photoTop = height * 0.32
+  const photoHeight = height * 0.56
+  ctx.fillStyle = "#eef0eb"; ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = "#dfe3dc"; ctx.fillRect(width * 0.5, 0, 1, height)
+  ctx.save(); ctx.beginPath(); ctx.rect(direction === 1 ? slide : 0, photoTop, width - slide, photoHeight); ctx.clip()
+  const { width: sourceWidth, height: sourceHeight } = shot.source
+  const fit = brief.framing === "Fill frame" ? Math.max : Math.min
+  const scale = fit(width / sourceWidth, photoHeight / sourceHeight)
+  const photoWidth = sourceWidth * scale
+  const scaledHeight = sourceHeight * scale
+  ctx.drawImage(media, (width - photoWidth) / 2 + direction * slide * 0.35, photoTop + (photoHeight - scaledHeight) / 2, photoWidth, scaledHeight)
+  ctx.restore()
+  ctx.fillStyle = "#111715"; ctx.textAlign = "left"; ctx.textBaseline = "middle"
+  ctx.font = "400 " + Math.round(width * 0.29) + "px Arial, sans-serif"
+  ctx.fillText(String(index + 1).padStart(2, "0"), width * 0.06, height * 0.18)
+  ctx.lineWidth = Math.max(1, width / 720); ctx.strokeStyle = ctx.fillStyle
+  for (const [i, x] of [0.72, 0.83].entries()) { ctx.beginPath(); ctx.roundRect(width * x, height * 0.196, width * 0.085, height * 0.022, height * 0.011); if (i === 0) ctx.stroke(); else ctx.fill() }
+  if (brief.titles && brief.title.trim()) { ctx.font = "600 " + Math.round(width * 0.034) + "px Arial, sans-serif"; ctx.fillText(brief.title.trim().slice(0, 70).toUpperCase(), width * 0.06, height * 0.27, width * 0.88) }
+}
 export async function render(shots: Shot[],brief: Brief,narration: File|undefined,audio: AudioContext,signal: AbortSignal,onProgress:(n:number)=>void):Promise<{blob:Blob;duration:number}> {
   check(signal)
   if(!shots.length) throw Error('No usable shots')
@@ -189,7 +234,7 @@ export async function render(shots: Shot[],brief: Brief,narration: File|undefine
       const ready=event(voice,'canplay',signal);voice.src=url;await ready
       const n=audio.createMediaElementSource(voice);nodes.push(n);n.connect(compressor)
     }
-    for (const shot of shots) {
+    for (const [index, shot] of shots.entries()) {
       check(signal)
       const url=URL.createObjectURL(shot.source.file);urls.push(url)
       const media=shot.source.kind==='video'?await openVideo(url,signal):await openImage(url,signal)
@@ -199,7 +244,7 @@ export async function render(shots: Shot[],brief: Brief,narration: File|undefine
         const n=audio.createMediaElementSource(media);nodes.push(n)
         if(brief.audio==='Original sound') n.connect(compressor)
       }
-      draw(ctx,media,shot,brief,0,done)
+      if (brief.goal === editorialReel) drawEditorial(ctx, media, shot, brief, 0, index); else draw(ctx,media,shot,brief,0,done)
       if(!recorder){
         const mime=renderMime()
         recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:brief.quality==='720p'?6000000:12000000,audioBitsPerSecond:128000})
@@ -224,7 +269,7 @@ export async function render(shots: Shot[],brief: Brief,narration: File|undefine
           try {
             check(signal)
             const elapsed=(now-start)/1000
-            draw(ctx,media,shot,brief,elapsed,done+elapsed)
+            if (brief.goal === editorialReel) drawEditorial(ctx, media, shot, brief, elapsed, index); else draw(ctx,media,shot,brief,elapsed,done+elapsed)
             onProgress(Math.min(99,Math.round((done+elapsed)/total*100)))
             if(elapsed>=shot.seconds)finish();else raf=requestAnimationFrame(tick)
           }catch(e){finish(e)}
