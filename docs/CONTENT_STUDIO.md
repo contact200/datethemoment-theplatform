@@ -87,3 +87,7 @@ step, **Archive**, is where it all lives:
 - Render two editions on successive dates, open Calendar, and verify both entries. Change a date, reload, and verify the new date.
 - Switch organizations and verify that drafts do not appear under the other organization. Check that canceling a job never creates a false ready draft.
 - Confirm existing archive and Make workflows remain unchanged.
+
+## Editorial matchday reel
+
+In Video Studio, choose **Editorial matchday reel** under Preset (Upload or Plan step) for an 8.4s vertical 1080 × 1920 MP4. Upload client photos, inspect them, choose one to three editions, and render. Each edition varies shot order, timing and reveals within the numbered editorial layout, and lands as a review draft in Review & calendar. This preset renders locally in the browser; it does not use the Make engine dispatch.
