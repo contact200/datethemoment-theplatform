@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Download, Film, Plus, Sparkles, UploadCloud } from 'lucide-react'
-import { deriveBrief, editorialReel, editorialReelSeconds, inspect, plan, render, renderMime, renderSupport } from './contentStudioRender'
+import { deriveBrief, editorialMime, editorialReel, editorialReelSeconds, inspect, plan, render, renderSupport } from './contentStudioRender'
 import type { Source } from './contentStudioRender'
 import { removeStudioDraft, saveStudioDraft, useStudioDrafts } from './contentStudioStore'
 import type { StudioDraft } from './contentStudioStore'
@@ -63,7 +63,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
   const filesRef=useRef<HTMLDivElement|null>(null)
   const busy=state!=='idle'||sending
   const support=renderSupport()
-  const canExport=support&&(!isEditorial||renderMime()==="video/mp4")
+  const canExport=support&&(!isEditorial||editorialMime()!=="")
   const firstVariation=isEditorial?editorialVariation:0
   const shots=plan(sources,brief,firstVariation)
   const duration=shots.reduce((sum,s)=>sum+s.seconds,0)

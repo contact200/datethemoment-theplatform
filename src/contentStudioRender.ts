@@ -162,6 +162,10 @@ export function deriveBrief(sources: Source[]): Brief {
 export function renderSupport() {
   return typeof MediaRecorder!=='undefined' && typeof HTMLCanvasElement.prototype.captureStream==='function' && typeof AudioContext!=='undefined'
 }
+export function editorialMime() {
+  // Bare 'video/mp4' lets Chrome pick VP9-in-MP4; pin H.264 explicitly.
+  return ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1'].find(x=>MediaRecorder.isTypeSupported(x)) || ''
+}
 export function renderMime() {
   return ['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x)) || ''
 }
@@ -246,9 +250,11 @@ export async function render(shots: Shot[],brief: Brief,narration: File|undefine
       }
       if (brief.goal === editorialReel) drawEditorial(ctx, media, shot, brief, 0, index); else draw(ctx,media,shot,brief,0,done)
       if(!recorder){
-        const mime=renderMime()
+        const mime=brief.goal===editorialReel?editorialMime():renderMime()
+      if(brief.goal===editorialReel&&!mime)throw Error('H.264 MP4 encoding is not available in this browser')
         recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:brief.quality==='720p'?6000000:12000000,audioBitsPerSecond:128000})
         const rec=recorder
+      if(brief.goal===editorialReel&&!/avc1|h264/i.test(rec.mimeType))throw Error('H.264 MP4 encoding is not available in this browser')
         stopped=new Promise((resolve,reject)=>{
           rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
           rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime||'video/webm'}))
