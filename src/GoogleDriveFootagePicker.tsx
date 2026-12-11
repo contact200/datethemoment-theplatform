@@ -16,8 +16,8 @@ import {
 // so footage must live in the shared ALL CONTENT to USE folder (or
 // otherwise be shared with the renderer) to be reachable in cloud.
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY as string | undefined;
-const PROJECT_ID = import.meta.env.VITE_GOOGLE_PROJECT_ID as string | undefined;
+const API_KEY = (import.meta.env.VITE_GOOGLE_API_KEY || import.meta.env.VITE_GOOGLE_PICKER_API_KEY) as string | undefined;
+const PROJECT_ID = (import.meta.env.VITE_GOOGLE_PROJECT_ID || import.meta.env.VITE_GOOGLE_CLOUD_PROJECT_NUMBER) as string | undefined;
 const SCOPE = "https://www.googleapis.com/auth/drive.file";
 const MIME_TYPES =
   "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif," +
