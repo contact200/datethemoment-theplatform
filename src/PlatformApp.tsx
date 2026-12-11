@@ -2,6 +2,7 @@ import ThemeToggle from './ThemeToggle'
 import PhotoCarouselBuilder from './PhotoCarouselBuilder'
 import CaptionStudio from './CaptionStudio'
 import ContentStudio from './ContentStudio'
+import ReverseEngineer from './ReverseEngineer'
 import { useStudioDrafts } from './contentStudioStore'
 import ScheduleManager from './ScheduleManager'
 import { useCallback, useEffect, useState } from 'react'
@@ -19,7 +20,7 @@ type ClubEvent = { id: string; organization_id: string; kind: 'match' | 'trainin
 type Caption = { id: string; organization_id: string; event_id: string; content: string; status: 'draft' | 'approved' }
 type Photo = { id: string; filename: string; storage_path: string; signedUrl?: string }
 type Provision = { status: string; make_folder_id?: number | null; scenario_ids?: Record<string, number> }
-type View = 'content' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams'
+type View = 'content' | 'reverse' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams'
 type PdfFlow = {
   organizationId: string
   filename: string
@@ -491,7 +492,7 @@ export default function PlatformApp() {
   const graphicEvent = events.find(e => e.id === graphicEventId) || events[0]
   const navigation: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'teams', label: 'Teams', icon: FolderPlus },
-    { id: 'content', label: 'Video Studio', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
+    { id: 'content', label: 'Video Studio', icon: Sparkles }, { id: 'reverse', label: 'Reverse Engineer', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
     { id: 'photos', label: 'Photography', icon: Camera }, { id: 'branding', label: 'Brand Kit', icon: Palette },
   ]
   return <div className="pl-app">
@@ -805,7 +806,8 @@ export default function PlatformApp() {
   </div>
 </details>
 <ScheduleManager client={client} organizationId={org.id} onDeleted={() => refreshWorkspace(org)} /></>}
-      {view === 'content' && studioScope && <ContentStudio key={studioScope} scope={studioScope} name={org.name} onCalendar={() => setView('calendar')} />}
+      {view === 'reverse' && <ReverseEngineer />}
+          {view === 'content' && studioScope && <ContentStudio key={studioScope} scope={studioScope} name={org.name} onCalendar={() => setView('calendar')} />}
       {view === 'studio' && (
         <CaptionStudio
           events={events}
