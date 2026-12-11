@@ -40,9 +40,9 @@ export default function ReverseEngineer() {
       <p>Paste a reel or video link. GitHub breaks it down shot by shot — cuts, pacing, captions, camera, colour and beats — and saves a DateTheMoment style your own footage can use.</p></div></div>
     <section className="pl-panel">
       <h2>Reference video</h2>
-      <label>Video link<input value={referenceUrl} onChange={(e) => setReferenceUrl(e.target.value)} placeholder="https://…" /></label>
-      <label>Style name<input value={styleName} onChange={(e) => setStyleName(e.target.value)} placeholder="e.g. Fast matchday hook" /></label>
-      <label>What should we pay attention to? (optional)<textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Captions, pacing, colour…" /></label>
+      <label style={{ display: "block", margin: "14px 0" }}>Video link<input style={{ display: "block", width: "100%", marginTop: 6, padding: 10 }} value={referenceUrl} onChange={(e) => setReferenceUrl(e.target.value)} placeholder="https://…" /></label>
+      <label style={{ display: "block", margin: "14px 0" }}>Style name<input style={{ display: "block", width: "100%", marginTop: 6, padding: 10 }} value={styleName} onChange={(e) => setStyleName(e.target.value)} placeholder="e.g. Fast matchday hook" /></label>
+      <label style={{ display: "block", margin: "14px 0" }}>What should we pay attention to? (optional)<textarea style={{ display: "block", width: "100%", marginTop: 6, padding: 10 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Captions, pacing, colour…" /></label>
       <div className="pl-actions"><button className="pl-primary" disabled={busy} onClick={submit}>{busy ? "Starting…" : "Reverse engineer"}</button></div>
       {message && <p role="status">{message}</p>}
     </section>
