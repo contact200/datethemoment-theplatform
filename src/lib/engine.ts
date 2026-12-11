@@ -1,4 +1,5 @@
 import { supabase, configured } from './supabase'
+import { encodeDriveItemsB64, type DriveFootageItem } from './driveFootage'
 
 // Video Studio -> content engine hand-off.
 //
@@ -71,6 +72,7 @@ function mediaKind(file: File): 'photo' | 'video' {
 export async function sendToEngine(opts: {
   scope: string
   files: File[]
+  driveItems?: DriveFootageItem[]
   onFile: (file: File, stage: EngineFileStage, error?: string) => void
 }): Promise<{ photos: number; videos: number; dispatched: boolean; batchId: string }> {
   if (!RENDER_WEBHOOK_URL) {
@@ -86,6 +88,7 @@ export async function sendToEngine(opts: {
 
   const batchId = crypto.randomUUID()
 
+  const driveItems = opts.driveItems || []
   const photos = opts.files.filter(f => mediaKind(f) === 'photo').slice(0, MAX_PHOTO_URLS)
   const videos = opts.files.filter(f => mediaKind(f) === 'video').slice(0, MAX_VIDEO_URLS)
   const sendList = [...photos, ...videos]
@@ -120,6 +123,7 @@ export async function sendToEngine(opts: {
     photo_urls: photoUrls.join('|'),
     video_urls: videoUrls.join('|'),
     batch_id: batchId,
+    drive_items_b64: encodeDriveItemsB64(driveItems),
   }
 
   const res = await fetch(RENDER_WEBHOOK_URL, {

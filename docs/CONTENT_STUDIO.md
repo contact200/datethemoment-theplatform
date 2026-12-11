@@ -3,8 +3,8 @@
 The signed-in workspace opens to Video Studio. The existing calendar, Brand Presence, Connected Library, Remotion, Caption Studio, and other pages remain available.
 
 ## Use it
-1. Choose project video/photo files or drag them into the drop zone.
-2. Inspect footage. The browser decodes media, measures dimensions and duration, and samples frames for exposure, detail and visual change. Unreadable files are reported, not silently substituted.
+1. Choose project video/photo files, drag them into the drop zone, or choose footage from Google Drive.
+2. Inspection is automatic (no separate Inspect button): adding files inspects them, and Create video inspects first in one click. The browser decodes media, measures dimensions and duration, and samples frames for exposure, detail and visual change. Unreadable files are reported, not silently substituted.
 3. Choose objective, pacing, aspect ratio, resolution, source audio/voiceover/silence, crop policy, destination, duration, and optional opening title/caption.
 4. Review the selected shots. Choose one to three editions, a first draft date and spacing. Keep the browser tab open during generation.
 5. Each successfully encoded file is stored in IndexedDB as a review draft, with a preview, download, caption and editable calendar date. Blue cards appear on the existing monthly calendar. The content calendar date is a planning date, not an automatic publish instruction.
@@ -91,3 +91,11 @@ step, **Archive**, is where it all lives:
 ## Editorial matchday reel
 
 In Video Studio, choose **Editorial matchday reel** under Preset (Upload or Plan step) for an 8.4s vertical 1080 × 1920 MP4. Upload client photos, inspect them, choose one to three editions, and render. Each edition varies shot order, timing and reveals within the numbered editorial layout, and lands as a review draft in Review & calendar. This preset renders locally in the browser; it does not use the Make engine dispatch.
+
+## Google Drive footage (Video Studio)
+
+- **Choose from Google Drive** (same Google Identity + Picker setup as the ZIP picker, `drive.file` scope) selects photos/videos already in Drive — no ~8 GB upload. The short-lived picker token stays in the click handler and is never stored or sent.
+- Only selected IDs + metadata travel: platform `drive_items_b64` (base64url JSON) -> Make scenario 7347480 -> GitHub `universal-video-request-content-engine` -> `content-engine-render`. GitHub pulls the bytes with the existing service-account Drive access and inspects Drive footage in the backend; the browser never downloads it.
+- Footage must be in the shared **ALL CONTENT to USE** folder (or otherwise shared with the renderer). Anything else fails with a clear named error in the workflow instead of being silently skipped.
+- Standalone audio files are rejected in the picker, in the platform payload, and again from authoritative Drive metadata in GitHub. Audio is used from inside videos only.
+- There is no separate **Inspect footage** button: **Create video** automatically inspects local uploads first (awaiting any inspection already running), then continues cloud creation in one click. Adding files still auto-inspects for the local Plan/Editorial flow. Editorial Matchday stays local and requires uploaded files; Drive footage uses Auto.
