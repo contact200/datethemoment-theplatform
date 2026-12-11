@@ -5,6 +5,8 @@ import type { Source } from './contentStudioRender'
 import { removeStudioDraft, saveStudioDraft, useStudioDrafts } from './contentStudioStore'
 import type { StudioDraft } from './contentStudioStore'
 import { sendToEngine } from './lib/engine'
+import { GoogleDriveFootagePicker } from './GoogleDriveFootagePicker'
+import type { DriveFootageItem } from './lib/driveFootage'
 import ArchivePanel from './ArchivePanel'
 import './ContentStudio.css'
 
@@ -40,6 +42,7 @@ function DraftCard({draft,onError}:{draft:StudioDraft;onError:(s:string)=>void})
 export default function ContentStudio({scope,onCalendar}:{scope:string;name:string;onCalendar:()=>void}) {
   const {drafts,error:storageError}=useStudioDrafts(scope)
   const [files,setFiles]=useState<File[]>([])
+  const [driveItems,setDriveItems]=useState<DriveFootageItem[]>([])
   const [fileStatus,setFileStatus]=useState<Record<string,FileStatus>>({})
   const [sources,setSources]=useState<Source[]>([])
   // Zero-form: no brief form. Settings are derived from the footage itself.
@@ -60,6 +63,7 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
   const [error,setError]=useState('')
   const [skipped,setSkipped]=useState<string[]>([])
   const abort=useRef<AbortController|null>(null)
+  const analyzingRef=useRef<Promise<Source[]>|null>(null)
   const filesRef=useRef<HTMLDivElement|null>(null)
   const busy=state!=='idle'||sending
   const support=renderSupport()
@@ -79,7 +83,12 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
     setError(allowed.length===list.length?'':'Only video and image files.')
     if(state==='idle'&&merged.length)void analyze(merged)
   }
-  async function analyze(target:File[]=files) {
+  function analyze(target:File[]=files,advance=true):Promise<Source[]> {
+    if(analyzingRef.current)return analyzingRef.current
+    const run=analyzeInner(target,advance);analyzingRef.current=run
+    return run.finally(()=>{if(analyzingRef.current===run)analyzingRef.current=null})
+  }
+  async function analyzeInner(target:File[]=files,advance=true) {
     const ctl=new AbortController();abort.current=ctl;setState('analyzing');setError('');setProgress(0);setSkipped([])
     const good:Source[]=[];const bad:string[]=[]
     try{
@@ -97,19 +106,25 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
         }
         setProgress(Math.round((i+1)/target.length*100))
       }
-      if(ctl.signal.aborted)return
+      if(ctl.signal.aborted)return []
       setSources(good);setSkipped(bad)
-      if(good.length)setStep(1);else setError('No readable footage. Try standard MP4, JPEG or PNG files.')
+      if(good.length){if(advance)setStep(1)}else if(advance)setError('No readable footage. Try standard MP4, JPEG or PNG files.')
       setMessage(good.length+' readable sources · '+bad.length+' skipped')
+      return good
     }finally{setState('idle');abort.current=null}
   }
   async function createInCloud() {
-    if(!files.length){setError('Add at least one photo or video.');return}
+    if(!files.length&&!driveItems.length){setError('Add at least one photo or video, or choose footage from Google Drive.');return}
+    if(preset==='editorial'&&driveItems.length){setError('Editorial Matchday renders locally from uploaded files. Choose Auto to create from Google Drive footage, or remove the Drive files.');return}
+    // One click: inspect local uploads first (awaiting any inspection already running);
+    // Drive files are inspected in the backend and are never downloaded here.
+    if(files.length&&!sources.length){const inspected=await analyze(files,false);if(!inspected.length&&!driveItems.length){setError('No readable footage. Try standard MP4, JPEG or PNG files.');return}}
+    else if(analyzingRef.current)await analyzingRef.current
     setSending(true);setError('');setProgress(0);setStep(0)
     setMessage('Uploading media…')
     let uploaded=0
     try{
-      await sendToEngine({scope,files,onFile:(file,stage,err)=>{
+      await sendToEngine({scope,files,driveItems,onFile:(file,stage,err)=>{
         const key=fileKey(file)
         if(stage==='uploading')setFileStatus(s=>({...s,[key]:{stage:'uploading',frames:0,framesTotal:0}}))
         if(stage==='uploaded')setFileStatus(s=>({...s,[key]:{stage:'uploaded',frames:0,framesTotal:0}}))
@@ -153,11 +168,11 @@ export default function ContentStudio({scope,onCalendar}:{scope:string;name:stri
       {step===3?<ArchivePanel scope={scope}/>:<section className="cs-panel">
         {step===0&&<>{presetPicker}<div className="cs-heading"><h2>Drop in your footage</h2><UploadCloud size={24}/></div>
         <label className="cs-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)add(Array.from(e.dataTransfer.files))}}><UploadCloud size={34}/><strong>Drag and drop videos or photos</strong><small>or browse</small><input type="file" multiple accept="video/*,image/*" disabled={busy} onChange={e=>{add(Array.from(e.target.files||[]));e.currentTarget.value=''}}/><span className="cs-button">Choose files <Plus size={16}/></span></label>
-        <div className="cs-files" ref={filesRef}>{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='selected'||st.stage==='reading'||st.stage==='analyzing'||st.stage==='uploading');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='analyzing'?'':' is-indeterminate')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||!files.length} onClick={()=>void analyze()}><Sparkles size={17}/> Inspect footage</button><button className="cs-button" disabled={busy||!files.length} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
+        <div className="cs-drive"><GoogleDriveFootagePicker disabled={busy} onError={setError} onSelect={(items,skipped)=>{setDriveItems(old=>{const merged=[...old];for(const it of items)if(!merged.some(x=>x.id===it.id))merged.push(it);return merged});if(skipped.length)setError('Skipped: '+skipped.join('; '));else setError('');if(items.length)setMessage(items.length+' Drive file'+(items.length===1?'':'s')+' selected — no upload needed. Create video inspects Drive footage in the cloud.')}}/><p className="cs-note">Choose from the shared ALL CONTENT to USE folder — the cloud renderer can only pull Drive files shared with it, and anything else fails with a clear error rather than being silently skipped. Standalone audio is not accepted; audio comes from inside videos.</p>{driveItems.length>0&&<div className="cs-files">{driveItems.map(d=><div key={d.id}><Film size={17}/><span>{d.name}<small>Google Drive · {d.kind}{d.size_bytes?' · '+(d.size_bytes/1048576).toFixed(1)+' MB':''}</small></span><button disabled={busy} className="cs-link" onClick={()=>setDriveItems(old=>old.filter(x=>x.id!==d.id))}>Remove</button></div>)}</div>}</div><div className="cs-files" ref={filesRef}>{files.map((f,i)=>{const st=fileStatus[fileKey(f)];const active=st&&(st.stage==='selected'||st.stage==='reading'||st.stage==='analyzing'||st.stage==='uploading');return <div key={fileKey(f)}><Film size={17}/><span>{f.name}<small>{(f.size/1048576).toFixed(1)} MB</small>{st&&<small className={'cs-file-status is-'+st.stage} role="status">{statusText(st)}</small>}{active&&<span className={'cs-file-bar'+(st.stage==='analyzing'?'':' is-indeterminate')}><span style={st.stage==='analyzing'&&st.framesTotal?{width:Math.round(st.frames/st.framesTotal*100)+'%'}:undefined}/></span>}</span><button disabled={busy} className="cs-link" onClick={()=>{setFiles(old=>old.filter((_,j)=>j!==i));setFileStatus(s=>{const n={...s};delete n[fileKey(f)];return n});setSources([])}}>Remove</button></div>})}</div><button className="cs-button" disabled={busy||(!files.length&&!driveItems.length)} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
         {step===1&&<>{presetPicker}<div className="cs-heading"><h2>Plan</h2></div><div className="cs-timeline">{shots.map((s,i)=><div key={i}><strong>{String(i+1).padStart(2,'0')}</strong><span>{s.source.file.name}<small>{s.start.toFixed(1)}s start · {s.seconds.toFixed(1)}s edit</small></span><span>{s.source.width} × {s.source.height}</span></div>)}</div><p className="cs-note">Estimated {duration.toFixed(1)}s · {brief.format} · set from your footage.</p>
         <div className="cs-fields"><label className="cs-field">Editions<select disabled={busy} value={count} onChange={e=>setCount(Number(e.target.value))}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label className="cs-field">Date<input disabled={busy} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="cs-field">Spacing<select disabled={busy} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))}><option value={1}>Daily</option><option value={2}>Every 2 days</option><option value={3}>Every 3 days</option><option value={7}>Weekly</option></select></label></div>
         {!support&&<p className="cs-error">This browser can't render video.</p>}<button className="cs-button" disabled={busy||!canExport||!shots.length||!date} onClick={()=>void generate()}><Sparkles size={17}/> Render {count} {count===1?'edition':'editions'}</button><button className="cs-button" disabled={busy} onClick={()=>void createInCloud()}><UploadCloud size={17}/> Create video</button></>}
-        {step===2&&<><div className="cs-heading"><h2>Review</h2><button className="cs-button" onClick={()=>{setFiles([]);setFileStatus({});setSources([]);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No drafts yet.</p>}</>}
+        {step===2&&<><div className="cs-heading"><h2>Review</h2><button className="cs-button" onClick={()=>{setFiles([]);setDriveItems([]);setFileStatus({});setSources([]);setSkipped([]);setMessage('');setStep(0)}}><Plus size={16}/> New project</button></div><div className="cs-gallery">{drafts.map(d=><DraftCard key={d.id} draft={d} onError={setError}/>)}</div>{!drafts.length&&<p>No drafts yet.</p>}</>}
       </section>}
 {skipped.length>0&&<aside className="cs-aside"><section className="cs-panel"><h3>Skipped files</h3>{skipped.map(s=><p key={s}>{s}</p>)}</section></aside>}
     </div>
