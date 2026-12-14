@@ -1,9 +1,8 @@
 import ThemeToggle from './ThemeToggle'
 import PhotoCarouselBuilder from './PhotoCarouselBuilder'
 import CaptionStudio from './CaptionStudio'
-import ContentStudio from './ContentStudio'
+import NumberedArchive from './NumberedArchive'
 import ReverseEngineer from './ReverseEngineer'
-import { useStudioDrafts } from './contentStudioStore'
 import ScheduleManager from './ScheduleManager'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -79,8 +78,6 @@ export default function PlatformApp() {
   const [password, setPassword] = useState('')
   const [orgs, setOrgs] = useState<Organization[]>([])
   const [org, setOrg] = useState<Organization | null>(null)
-  const studioScope = session && org ? session.user.id + ':' + org.id : null
-  const { drafts: studioDrafts, error: studioStorageError } = useStudioDrafts(studioScope)
   const [newName, setNewName] = useState('')
   const [newSport, setNewSport] = useState('Soccer')
   const [provisionCode, setProvisionCode] = useState('')
@@ -492,7 +489,7 @@ export default function PlatformApp() {
   const graphicEvent = events.find(e => e.id === graphicEventId) || events[0]
   const navigation: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'teams', label: 'Teams', icon: FolderPlus },
-    { id: 'content', label: 'Video Studio', icon: Sparkles }, { id: 'reverse', label: 'Reverse Engineer', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
+    { id: 'content', label: 'Archive', icon: Sparkles }, { id: 'reverse', label: 'Reverse Engineer', icon: Sparkles }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette },
     { id: 'photos', label: 'Photography', icon: Camera }, { id: 'branding', label: 'Brand Kit', icon: Palette },
   ]
   return <div className="pl-app">
@@ -667,7 +664,7 @@ export default function PlatformApp() {
     </button>
   </div>
 
-  <p className="pl-muted">Blue video cards are local Video Studio drafts awaiting review, not scheduled publications. {studioStorageError && 'Local drafts unavailable: ' + studioStorageError}</p>
+  <p className="pl-muted">Scheduled matches and their captions.</p>
   <div style={{overflowX: 'auto'}}>
     <div style={{
       display: 'grid',
@@ -695,7 +692,6 @@ export default function PlatformApp() {
           const dayEvents = dtmMonthEvents.filter(
             e => e.event_date === dayISO
           )
-          const dayDrafts = studioDrafts.filter(d => d.date === dayISO)
 
           return (
             <div key={day} style={{
@@ -703,11 +699,10 @@ export default function PlatformApp() {
               border: '1px solid #8885',
               borderRadius: 8,
               padding: 7,
-              opacity: dayEvents.length || dayDrafts.length ? 1 : 0.45
+              opacity: dayEvents.length ? 1 : 0.45
             }}>
               <small style={{fontWeight: 700}}>{day}</small>
 
-              {dayDrafts.map(d => <button className="cs-calendar-draft" key={d.id} onClick={() => setView('content')} title="Open Video Studio to review this draft"><strong>{d.title}</strong><small>Video draft · {d.destination}</small></button>)}
               {dayEvents.map(e => {
                 const caption = captions.find(
                   c => c.event_id === e.id
@@ -752,7 +747,7 @@ export default function PlatformApp() {
 
   <p className="pl-muted" style={{marginTop: 14}}>
     {dtmMonthEvents.length} scheduled games this month.
-    Select a game to open Video Studio.
+    Select a game to open Archive.
   </p>
 </section>
 
@@ -806,8 +801,8 @@ export default function PlatformApp() {
   </div>
 </details>
 <ScheduleManager client={client} organizationId={org.id} onDeleted={() => refreshWorkspace(org)} /></>}
+      {view === 'content' && <NumberedArchive />}
       {view === 'reverse' && <ReverseEngineer />}
-          {view === 'content' && studioScope && <ContentStudio key={studioScope} scope={studioScope} name={org.name} onCalendar={() => setView('calendar')} />}
       {view === 'studio' && (
         <CaptionStudio
           events={events}
