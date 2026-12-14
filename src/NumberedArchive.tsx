@@ -4,11 +4,11 @@ type Row={code:number;name:string;meaning:string;render_use:string;sections:numb
 type Tracker=Record<string,unknown>
 const num=(v:unknown)=>typeof v==="number"?v:Number(v??0)
 export default function NumberedArchive(){
-const [rows,setRows]=useState<Row[]>([]);const [tracker,setTracker]=useState<Tracker|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(true)
+const [rows,setRows]=useState<Row[]>([]);const [tracker,setTracker]=useState<Tracker|null>(null);const [totals,setTotals]=useState<Tracker|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(true)
 useEffect(()=>{let live=true;(async()=>{if(!configured||!supabase){setError("Archive data is not configured.");setLoading(false);return}
-const [counts,tr]=await Promise.all([supabase.from("archive_code_counts").select("code,name,meaning,render_use,sections,files,seconds").order("code"),supabase.from("content_tracker").select("*").limit(1).maybeSingle()])
-if(!live)return;if(counts.error)setError(counts.error.message);else setRows((counts.data??[]) as Row[]);if(!tr.error)setTracker(tr.data as Tracker|null);setLoading(false)})();return()=>{live=false}},[])
-const sections=rows.reduce((a,r)=>a+num(r.sections),0);const seconds=rows.reduce((a,r)=>a+num(r.seconds),0);const needs=rows.find(r=>r.code===15);const indexed=num(tracker?.total_files);const left=num(tracker?.left_files)
+const [counts,tr,tot]=await Promise.all([supabase.from("archive_code_counts").select("code,name,meaning,render_use,sections,files,seconds").order("code"),supabase.from("content_tracker").select("*").limit(1).maybeSingle(),supabase.from("archive_totals").select("files").maybeSingle()])
+if(!live)return;if(counts.error)setError(counts.error.message);else setRows((counts.data??[]) as Row[]);if(!tr.error)setTracker(tr.data as Tracker|null);if(!tot.error)setTotals(tot.data as Tracker|null);setLoading(false)})();return()=>{live=false}},[])
+const sections=rows.reduce((a,r)=>a+num(r.sections),0);const seconds=rows.reduce((a,r)=>a+num(r.seconds),0);const needs=rows.find(r=>r.code===15);const indexed=num(totals?.files)||num(tracker?.total_files);const left=num(tracker?.left_files)
 return <section style={{maxWidth:1100,margin:"0 auto",padding:"28px 20px 60px"}}>
 <div className="pl-kicker">NUMBERED ARCHIVE</div><h1 style={{fontSize:42,margin:"8px 0"}}>Every section. One number.</h1>
 <p style={{opacity:.75,maxWidth:760}}>Sections are measured first, then given exactly one code. Rendering pulls by number: 1 stands alone, 2 is picture only, 3 is audio over other footage.</p>
