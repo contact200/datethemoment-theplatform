@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { RENDER_WEBHOOK_URL } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 
@@ -17,10 +17,12 @@ function loadScript(src: string): Promise<void> {
   })
 }
 
-const TEMPLATES = [["auto","Auto"],["highlight","Highlight"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
+const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
 
 export default function ArchiveDriveCreate() {
   const [files, setFiles] = useState<DriveFootageItem[]>([])
+  const [batch, setBatch] = useState<string>(() => new URLSearchParams(location.search).get("batch") || "");
+  const [ready, setReady] = useState<string[]>([]);
   const [template, setTemplate] = useState<string>("auto");
   const [status, setStatus] = useState("")
   const [busy, setBusy] = useState(false)
@@ -74,27 +76,27 @@ export default function ArchiveDriveCreate() {
     }
   }
 
-  async function create() {
+  useEffect(() => {    if (!batch) return;    let stop = false;    const slugs = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions");    const check = async () => {      const base = import.meta.env.VITE_SUPABASE_URL as string;      const found: string[] = [];      await Promise.all(slugs.map(async (slug) => {        try { const r = await fetch(`${base}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`, { method: "HEAD" }); if (r.ok) found.push(slug); } catch { /* not ready */ }      }));      if (!stop) setReady(found);    };    check();    const id = setInterval(check, 8000);    return () => { stop = true; clearInterval(id); };  }, [batch]);  async function create(seed = 0) {
     if (!files.length || busy) return
     if (!RENDER_WEBHOOK_URL) { setStatus("Render dispatch is not configured."); return }
     setBusy(true); setStatus("")
     try {
+      const batchId = `archive-${crypto.randomUUID()}`; if (template === "all_versions") { setReady([]); setBatch(batchId); }
       const res = await fetch(RENDER_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          style: "numbered_archive", style_name: template,
+          style: "numbered_archive", style_name: seed ? `${template}:${seed}` : template,
           mode: "plan",
           photo_urls: [],
           video_urls: [],
-          batch_id: `archive-${Date.now()}`, 
+          batch_id: batchId, 
           drive_items_b64: encodeDriveItemsB64(files),
           auto_render: true,
         }),
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
-      setStatus("Creating your video from the chosen files only. It will arrive in Telegram for review.")
-      setFiles([])
+      setStatus(template === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Creating your video from the chosen files only. It will arrive in Telegram for review.")
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Create failed. Nothing was rendered.")
     } finally { setBusy(false) }
@@ -107,10 +109,10 @@ export default function ArchiveDriveCreate() {
           Choose from Google Drive
         </button>
         <select aria-label="Template" value={template} onChange={(e) => setTemplate(e.target.value)} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-        <button type="button" onClick={create} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
+        <button type="button" onClick={() => create()} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
-      </div>
+        <button type="button" onClick={() => create(Math.floor(Math.random() * 1000000) + 1)} disabled={busy || !files.length} className="btn">Shuffle</button>        </div>
       {files.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <strong>{files.length} file{files.length === 1 ? "" : "s"} chosen</strong>
@@ -119,7 +121,7 @@ export default function ArchiveDriveCreate() {
           </ul>
         </div>
       )}
-      {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
+      {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}      {batch && (        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>          {TEMPLATES.filter(([v]) => v !== "auto" && v !== "all_versions").map(([slug, label]) => {            const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`;            return (              <div key={slug}>                <strong>{label}</strong>                {ready.includes(slug) ? (<><video controls preload="metadata" src={url} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div></>) : <p>Rendering…</p>}              </div>            );          })}        </div>      )}
     </div>
   )
 }
