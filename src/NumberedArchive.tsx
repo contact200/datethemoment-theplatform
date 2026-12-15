@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { supabase, configured } from "./lib/supabase"
+import ArchiveDriveCreate from "./ArchiveDriveCreate"
 type Row={code:number;name:string;meaning:string;render_use:string;sections:number;files:number;seconds:number}
 type Tracker=Record<string,unknown>
 const num=(v:unknown)=>typeof v==="number"?v:Number(v??0)
@@ -12,6 +13,7 @@ const sections=rows.reduce((a,r)=>a+num(r.sections),0);const seconds=rows.reduce
 return <section style={{maxWidth:1100,margin:"0 auto",padding:"28px 20px 60px"}}>
 <div className="pl-kicker">NUMBERED ARCHIVE</div><h1 style={{fontSize:42,margin:"8px 0"}}>Every section. One number.</h1>
 <p style={{opacity:.75,maxWidth:760}}>Sections are measured first, then given exactly one code. Rendering pulls by number: 1 stands alone, 2 is picture only, 3 is audio over other footage.</p>
+<ArchiveDriveCreate/>
 {loading&&<p>Loading archive counts…</p>}{error&&<p role="alert">Could not load archive counts: {error}</p>}
 {!loading&&!error&&<>
 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:14,margin:"24px 0"}}>
