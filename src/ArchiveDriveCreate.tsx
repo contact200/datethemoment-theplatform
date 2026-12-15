@@ -37,13 +37,16 @@ export default function ArchiveDriveCreate() {
             setStatus("Google sign-in did not finish. Try again."); return
           }
           w.gapi.load("picker", () => {
-            const view = new w.google.picker.DocsView(w.google.picker.ViewId.DOCS)
+            const view = new w.google.picker.DocsView()
               .setIncludeFolders(true)
               .setSelectFolderEnabled(false)
-              .setMimeTypes("video/*")
+              .setMimeTypes("video/mp4,video/quicktime,application/vnd.google-apps.folder")
+              .setParent("1TBy_nnpE4m9Rajekpfy3fWiVtDEWlPjM")
+              .setOwnedByMe(false)
             const picker = new w.google.picker.PickerBuilder()
               .addView(view)
               .enableFeature(w.google.picker.Feature.MULTISELECT_ENABLED)
+              .enableFeature(w.google.picker.Feature.SUPPORT_DRIVES)
               .setOAuthToken(resp.access_token)
               .setDeveloperKey(API_KEY)
               .setAppId(PROJECT_NUMBER || "")
@@ -96,17 +99,11 @@ export default function ArchiveDriveCreate() {
 
   return (
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
-      <h2 style={{ margin: "0 0 8px", fontSize: 24 }}>Create a video from chosen files</h2>
-      <p style={{ opacity: .75, margin: "0 0 16px", maxWidth: 760 }}>
-        Choose files in Google Drive (ALL CONTENT to USE). The video uses only
-        the numbered sections already measured in those exact files. Nothing
-        is uploaded, re-analyzed, or taken from other footage.
-      </p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <button type="button" onClick={choose} disabled={busy}>
+        <button type="button" onClick={choose} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "20px 34px", fontSize: 22, fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 24px rgba(20,83,45,.35)" }}>
           Choose from Google Drive
         </button>
-        <button type="button" onClick={create} disabled={busy || !files.length}>
+        <button type="button" onClick={create} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
       </div>
