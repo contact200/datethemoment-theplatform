@@ -17,8 +17,11 @@ function loadScript(src: string): Promise<void> {
   })
 }
 
+const TEMPLATES = [["auto","Auto"],["highlight","Highlight"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
+
 export default function ArchiveDriveCreate() {
   const [files, setFiles] = useState<DriveFootageItem[]>([])
+  const [template, setTemplate] = useState<string>("auto");
   const [status, setStatus] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -80,7 +83,7 @@ export default function ArchiveDriveCreate() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          style: "numbered_archive",
+          style: "numbered_archive", style_name: template,
           mode: "plan",
           photo_urls: [],
           video_urls: [],
@@ -103,6 +106,7 @@ export default function ArchiveDriveCreate() {
         <button type="button" onClick={choose} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "20px 34px", fontSize: 22, fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 24px rgba(20,83,45,.35)" }}>
           Choose from Google Drive
         </button>
+        <select aria-label="Template" value={template} onChange={(e) => setTemplate(e.target.value)} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <button type="button" onClick={create} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
