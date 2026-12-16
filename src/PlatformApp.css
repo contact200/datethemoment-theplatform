@@ -52,7 +52,7 @@
 .pl-sidebar nav button.active,.pl-sidebar nav button:hover{background:#25372f;color:#d4f6a3}
 .pl-sidebottom{margin-top:auto}.pl-sidetip{display:flex;gap:8px;color:#7f9b93;font-size:11px;margin-bottom:17px}
 .pl-main{min-width:0}.pl-topbar{height:70px;border-bottom:1px solid #27383e;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,55px);font-size:11px;letter-spacing:.13em;color:#8ea2a6}.pl-topbar>div{display:flex;align-items:center;gap:10px;color:#d4e1e4;letter-spacing:0;font-size:12px}.pl-status-dot{width:7px;height:7px;border-radius:50%;background:#c9f072}
-.pl-page{max-width:1260px;padding:clamp(20px,4vw,55px);margin:auto}
+.pl-page{max-width:1260px;padding:clamp(20px,4vw,55px);margin:auto}.pl-subnav{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:26px}.pl-subnav button{display:flex;align-items:center;gap:8px;background:transparent;border:0;border-radius:9px;padding:10px 13px;color:inherit;opacity:.65;font-size:13px;font-weight:700}.pl-subnav button.active,.pl-subnav button:hover{background:rgba(140,190,90,.18);opacity:1}
 .pl-hero{background:linear-gradient(117deg,#263b33,#162c32 74%);padding:clamp(25px,5vw,62px);border-radius:22px;border:1px solid #3a5449;position:relative;overflow:hidden;margin-bottom:23px}
 .pl-hero:after{content:'';position:absolute;right:-130px;top:-140px;width:400px;height:400px;border:1px solid #547a6a;border-radius:50%;box-shadow:0 0 0 50px #233c3410,0 0 0 100px #547a6a10;pointer-events:none}
 .pl-hero h1{font-size:clamp(34px,4vw,56px);margin:20px 0 14px}
