@@ -25,7 +25,7 @@ import { encodeDriveItemsB64, type DriveFootageItem } from './driveFootage'
 // Everything else is built and ready; without it the send stops with a
 // clear message instead of guessing an endpoint.
 // Dispatch goes through the same-origin Netlify Function below; the Make webhook URL/API key are server-only env and never reach the browser.
-export const engineConnected = true ; export async function dispatchToEngine(payload: Record<string, unknown>): Promise<{ ok: boolean; status: number }> {   if (!supabase) return { ok: false, status: 401 }   const { data } = await supabase.auth.getSession(); const token = data.session?.access_token; if (!token) return { ok: false, status: 401 }   const res = await fetch('/.netlify/functions/engine-dispatch', {     method: 'POST',     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },     body: JSON.stringify(payload),   }); return { ok: res.ok, status: res.status } }
+export const engineConnected = true ; export async function dispatchToEngine(payload: Record<string, unknown>): Promise<{ ok: boolean; status: number }> {   if (!supabase) return { ok: false, status: 401 }; const { data } = await supabase.auth.getSession(); const token = data.session?.access_token; if (!token) return { ok: false, status: 401 }; const res = await fetch('/.netlify/functions/engine-dispatch', {     method: 'POST',     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },     body: JSON.stringify(payload),   }); return { ok: res.ok, status: res.status } }
 
 // The single trigger. There is no other style Video Studio can send.
 export const ENGINE_STYLE = 'content_engine'
