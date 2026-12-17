@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { RENDER_WEBHOOK_URL } from "./lib/engine"
+import { dispatchToEngine } from "./lib/engine"
 
 // Our version of the shot-by-shot breakdown idea from JuneYaooo/rea-video
 // (Apache-2.0, attributed in motion content_engine/REVERSE_ENGINEER.md).
@@ -15,19 +15,17 @@ export default function ReverseEngineer() {
   async function submit() {
     const url = referenceUrl.trim()
     if (!/^https?:\/\//i.test(url)) { setMessage("Paste a reference video link first."); return }
-    if (!RENDER_WEBHOOK_URL) { setMessage("Engine webhook is not configured (VITE_MAKE_RENDER_WEBHOOK_URL)."); return }
+
     setBusy(true); setMessage("")
     try {
       const batchId = "reverse-" + Date.now().toString(36)
-      const res = await fetch(RENDER_WEBHOOK_URL, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await dispatchToEngine({
+
           style: "reverse_engineer", mode: "analyze", batch_id: batchId,
           reference_url: url, video_urls: url,
           style_name: styleName.trim() || "Reverse engineered style", notes: notes.trim(),
-        }),
-      })
-      if (!res.ok) throw new Error("Engine webhook answered " + res.status + ".")
+        })
+      if (!res.ok) throw new Error("Engine dispatch answered " + res.status + ".")
       setMessage("Analyzing shot by shot in GitHub. The saved style will appear in the style library when it finishes — no render or post is triggered.")
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not start analysis.")
