@@ -24,7 +24,7 @@ export type PickerDoc = {
 
 // Validate raw Google Picker docs. Returns accepted items plus a
 // human-readable skipped list (audio, folders, other types, overflow).
-export function validateDriveDocs(docs: PickerDoc[]): {
+export function validateDriveDocs(docs: PickerDoc[], maxPerKind: number = MAX_DRIVE_PER_KIND): {
   items: DriveFootageItem[];
   skipped: string[];
 } {
@@ -51,8 +51,8 @@ export function validateDriveDocs(docs: PickerDoc[]): {
       continue;
     }
     if (seen.has(id)) continue;
-    if (counts[kind] >= MAX_DRIVE_PER_KIND) {
-      skipped.push(name + ": over the " + MAX_DRIVE_PER_KIND + " Drive " + kind + " limit");
+    if (counts[kind] >= maxPerKind) {
+      skipped.push(name + ": over the " + maxPerKind + " Drive " + kind + " limit");
       continue;
     }
     seen.add(id);
