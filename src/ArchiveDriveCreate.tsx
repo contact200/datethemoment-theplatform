@@ -157,6 +157,30 @@ export default function ArchiveDriveCreate() {
     } finally { setState({ busy: false }) }
   }
 
+  function removeFile(id: string) {
+    if (state.busy) return
+    const files = state.files.filter((f) => f.id !== id)
+    if (files.length === state.files.length) return
+    const remainingByName = new Map<string, number>()
+    for (const f of files) remainingByName.set(f.name, (remainingByName.get(f.name) ?? 0) + 1)
+    const unindexed: string[] = []
+    for (const name of state.unindexed) {
+      const left = remainingByName.get(name) ?? 0
+      if (left > 0) {
+        unindexed.push(name)
+        remainingByName.set(name, left - 1)
+      }
+    }
+    const status = state.status.includes("file(s) chosen")
+      ? files.length === 0
+        ? ""
+        : unindexed.length > 0
+          ? files.length + " file(s) chosen. " + unindexed.length + " are not in the indexed Archive yet, so the renderer cannot use them. Remove them or choose indexed footage."
+          : files.length + " file(s) chosen from your Drive."
+      : state.status
+    setState({ files, unindexed, status })
+  }
+
   function clear() {
     if (state.busy) return
     setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "auto", status: "", dispatchedAt: null })
@@ -179,7 +203,14 @@ export default function ArchiveDriveCreate() {
         <div style={{ marginTop: 16 }}>
           <strong>{files.length} file{files.length === 1 ? "" : "s"} chosen</strong>
           <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-            {files.map((f) => <li key={f.id}>{f.name}</li>)}
+            {files.map((f) => (
+              <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1 }}>{f.name}</span>
+                <button type="button" className="btn" onClick={() => removeFile(f.id)} disabled={busy} aria-label={"Remove " + f.name} title="Remove" style={{ padding: "4px 12px" }}>
+                  ×
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}
