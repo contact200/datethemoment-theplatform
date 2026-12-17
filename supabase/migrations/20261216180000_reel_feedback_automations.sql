@@ -50,3 +50,6 @@ language sql security definer set search_path = public stable as $$
 $$;
 revoke all on function public.automation_due(uuid) from public;
 grant execute on function public.automation_due(uuid) to anon, authenticated;
+grant select, insert, update, delete on public.reel_feedback, public.reel_automations to authenticated;
+grant select on public.reel_automation_runs, public.reel_automation_usage to authenticated;
+grant all on public.reel_feedback, public.reel_automations, public.reel_automation_runs, public.reel_automation_usage to service_role;
