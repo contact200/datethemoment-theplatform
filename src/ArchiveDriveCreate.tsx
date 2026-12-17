@@ -138,8 +138,7 @@ export default function ArchiveDriveCreate() {
     try {
       const batchId = `archive-${crypto.randomUUID()}`
       const res = await dispatchToEngine({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+
 
           style: "numbered_archive", style_name: seed ? `${sentTemplate}:${seed}` : sentTemplate,
           mode: "plan",
