@@ -7,3 +7,53 @@ button,input,select,textarea {font:inherit}
 button {cursor:pointer}
 button:disabled {opacity:.6;cursor:default}
 a {color:inherit}
+/* DateTheMoment-styled Google Drive file picker (DriveFilePicker). Full-screen
+   sheet on mobile, centred panel on desktop. Colours match the platform:
+   dark #1a1a1a header, gold #d4a017 primary action. */
+.dtm-picker-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 15, 15, 0.55); }
+.dtm-picker-panel { display: flex; flex-direction: column; width: 100%; height: 100dvh; background: #ffffff; color: #1a1a1a; font-family: Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; text-align: left; }
+@media (min-width: 641px) {
+  .dtm-picker-overlay { align-items: center; padding: 24px; }
+  .dtm-picker-panel { max-width: 720px; height: min(84vh, 760px); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); }
+}
+.dtm-picker-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px; background: #1a1a1a; color: #ffffff; }
+.dtm-picker-header h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.dtm-picker-header p { margin: 4px 0 0; font-size: 13px; color: #c9c9c9; }
+.dtm-picker-close { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: #ffffff; }
+.dtm-picker-close:hover { background: rgba(255, 255, 255, 0.12); }
+.dtm-picker-search { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #eeeeee; color: #666666; }
+.dtm-picker-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #1a1a1a; font-size: 15px; }
+.dtm-picker-search button { display: flex; border: 0; background: transparent; color: #666666; padding: 4px; }
+.dtm-picker-crumbs { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #eeeeee; overflow-x: auto; }
+.dtm-picker-back { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 1px solid #e0e0e0; border-radius: 999px; background: #ffffff; padding: 6px 10px; font-size: 13px; font-weight: 600; }
+.dtm-picker-crumbs nav { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.dtm-picker-crumb { display: inline-flex; align-items: center; gap: 2px; color: #666666; }
+.dtm-picker-crumb button { border: 0; background: transparent; padding: 4px 2px; font-size: 13px; color: #666666; }
+.dtm-picker-crumb-current { font-weight: 700; color: #1a1a1a !important; }
+.dtm-picker-search-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #eeeeee; font-size: 13px; color: #555555; }
+.dtm-picker-search-note button { border: 0; background: transparent; color: #8a6d00; font-weight: 700; }
+.dtm-picker-list { flex: 1; overflow-y: auto; padding: 4px 0 12px; }
+.dtm-picker-status { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 48px 24px; color: #666666; font-size: 14px; text-align: center; }
+.dtm-picker-error { flex-direction: column; color: #8a1f1f; }
+.dtm-picker-error button { margin-top: 8px; border: 1px solid #e0e0e0; border-radius: 8px; background: #ffffff; padding: 8px 14px; font-weight: 600; }
+.dtm-picker-spin { animation: dtm-picker-spin 1s linear infinite; }
+@keyframes dtm-picker-spin { to { transform: rotate(360deg); } }
+.dtm-picker-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid #f0f0f0; background: #ffffff; text-align: left; color: #1a1a1a; }
+.dtm-picker-row:hover { background: #fafafa; }
+.dtm-picker-row-selected { background: #fff8e6; }
+.dtm-picker-row-selected:hover { background: #fff3d1; }
+.dtm-picker-row-disabled { opacity: 0.55; }
+.dtm-picker-thumb { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; background: #f3f3f3; color: #555555; overflow: hidden; }
+.dtm-picker-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.dtm-picker-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dtm-picker-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.dtm-picker-row-meta { font-size: 12px; color: #777777; }
+.dtm-picker-check { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #cccccc; border-radius: 50%; color: #1a1a1a; }
+.dtm-picker-row-selected .dtm-picker-check { border-color: #d4a017; background: #d4a017; }
+.dtm-picker-load-more { display: block; margin: 12px auto 4px; border: 1px solid #e0e0e0; border-radius: 999px; background: #ffffff; padding: 8px 18px; font-size: 13px; font-weight: 600; }
+.dtm-picker-notice { padding: 8px 16px; background: #fff8e6; border-top: 1px solid #f0dfa8; font-size: 13px; color: #6d5200; }
+.dtm-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #eeeeee; background: #ffffff; font-size: 14px; font-weight: 600; }
+.dtm-picker-footer-actions { display: flex; gap: 8px; }
+.dtm-picker-cancel { border: 1px solid #e0e0e0; border-radius: 10px; background: #f3f3f3; padding: 10px 16px; font-weight: 700; }
+.dtm-picker-done { border: 0; border-radius: 10px; background: #d4a017; color: #1a1a1a; padding: 10px 20px; font-weight: 800; }
+.dtm-picker-done:disabled { opacity: 0.45; }
