@@ -202,11 +202,11 @@ export default function ArchiveDriveCreate() {
       {files.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <strong>{files.length} file{files.length === 1 ? "" : "s"} chosen</strong>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>
+          <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
             {files.map((f) => (
-              <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ flex: 1 }}>{f.name}</span>
-                <button type="button" className="btn" onClick={() => removeFile(f.id)} disabled={busy} aria-label={"Remove " + f.name} title="Remove" style={{ padding: "4px 12px" }}>
+              <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, padding: "6px 8px", border: "1px solid #e5e7eb", borderRadius: 8 }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}>{f.name}</span>
+                <button type="button" className="btn" onClick={() => removeFile(f.id)} disabled={busy} aria-label={"Remove " + f.name} title="Remove" style={{ padding: "4px 12px", flexShrink: 0 }}>
                   ×
                 </button>
               </li>
