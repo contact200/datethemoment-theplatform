@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { supabase, configured } from "./lib/supabase"
 import ArchiveDriveCreate from "./ArchiveDriveCreate"
+import DriveInventory from "./DriveInventory"
 type Row={code:number;name:string;meaning:string;render_use:string;sections:number;files:number;seconds:number}
 type Tracker=Record<string,unknown>
 const num=(v:unknown)=>typeof v==="number"?v:Number(v??0)
@@ -12,7 +13,6 @@ if(!live)return;if(counts.error)setError(counts.error.message);else setRows((cou
 const sections=rows.reduce((a,r)=>a+num(r.sections),0);const seconds=rows.reduce((a,r)=>a+num(r.seconds),0);const needs=rows.find(r=>r.code===15);const indexed=num(totals?.files)||num(tracker?.total_files);const left=num(tracker?.left_files)
 return <section style={{maxWidth:1100,margin:"0 auto",padding:"28px 20px 60px"}}>
 <div className="pl-kicker">NUMBERED ARCHIVE</div>
-
 {!analyticsOnly && <ArchiveDriveCreate/>}
 {loading&&<p>Loading archive counts…</p>}{error&&<p role="alert">Could not load archive counts: {error}</p>}
 {!loading&&!error&&<>
@@ -21,5 +21,6 @@ return <section style={{maxWidth:1100,margin:"0 auto",padding:"28px 20px 60px"}}
 </div>
 <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["Code","Name","Sections"].map(h=><th key={h} style={{textAlign:"left",padding:10,borderBottom:"1px solid rgba(127,127,127,.4)"}}>{h}</th>)}</tr></thead>
 <tbody>{rows.map(r=><tr key={r.code} style={{opacity:num(r.sections)?1:.45}}><td style={{padding:10,fontWeight:900,fontSize:20}}>{r.code}</td><td style={{padding:10,fontWeight:700}}>{r.name}</td><td style={{padding:10}}>{num(r.sections)}</td></tr>)}</tbody></table></div>
-
-</>}</section>}
+</>}
+{analyticsOnly&&<DriveInventory indexedFiles={indexed||null} indexedSections={sections} indexedHours={seconds/3600}/>}
+</section>}
