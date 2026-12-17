@@ -7,8 +7,9 @@ import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 
 
 
-export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
-export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions")
+export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
+// Hype stays out of ALL because its combined render has diversity/overlap issues.
+export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
 
 // One shared store for Archive and Reel Generator. Both sections render
 // this component, and switching sections unmounts it, so the chosen
