@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
-import { RENDER_WEBHOOK_URL } from "./lib/engine";
+import { dispatchToEngine } from "./lib/engine";
 import { PREVIEW_SLUGS, TEMPLATES } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
@@ -62,7 +62,7 @@ export default function Automations() {
     setBusy(true); setStatus("Sending one generation from your saved pool...");
     const batch = "autorun-" + auto.id + "-" + Date.now();
     try {
-      const res = await fetch(RENDER_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true }) });
+      const res = await dispatchToEngine({ style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true });
       if (!res.ok) throw new Error("Run failed (" + res.status + "). Nothing was rendered.");
       setStatus("Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
       setTimeout(loadRuns, 15000);

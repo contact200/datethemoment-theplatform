@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
-import { RENDER_WEBHOOK_URL } from "./lib/engine"
+import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 
 
@@ -132,16 +132,15 @@ export default function ArchiveDriveCreate() {
 
   async function create(seed = 0) {
     if (!state.files.length || state.busy || state.unindexed.length) return
-    if (!RENDER_WEBHOOK_URL) { setState({ status: "Render dispatch is not configured." }); return }
+
     const sentFiles = state.files
     const sentTemplate = state.template
     setState({ busy: true })
     try {
       const batchId = `archive-${crypto.randomUUID()}`
-      const res = await fetch(RENDER_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await dispatchToEngine({
+
+
           style: "numbered_archive", style_name: seed ? `${sentTemplate}:${seed}` : sentTemplate,
           mode: "plan",
           photo_urls: [],
@@ -149,7 +148,6 @@ export default function ArchiveDriveCreate() {
           batch_id: batchId,
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
-        }),
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       // Only a dispatched render is shown as running.
