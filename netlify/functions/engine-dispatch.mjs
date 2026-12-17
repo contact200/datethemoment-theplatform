@@ -12,7 +12,7 @@ const RATE_WINDOW_MS = 60 * 1000;
 const hits = new Map();
 const BATCH_ID_RE = /^[A-Za-z0-9-]{8,80}$/;
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
-const TEMPLATE_RE = /^[a-z0-9_-]{1,80}$/;
+const TEMPLATE_RE = /^[a-z0-9_-]{1,80}(:[0-9]{1,10})?$/;
 const MIME_RE = /^(image|video)\/[a-z0-9.+-]+$/;
 
 function json(status, body) {
@@ -35,7 +35,7 @@ function isDriveItemsB64(v) {
   if (typeof v !== 'string' || !v || v.length > 200000 || !/^[A-Za-z0-9+/=]+$/.test(v)) return false;
   let items;
   try { items = JSON.parse(Buffer.from(v, 'base64').toString('utf8')); } catch { return false; }
-  if (!Array.isArray(items) || !items.length || items.length > MAX_DRIVE_ITEMS) return false;
+  if (!Array.isArray(items) || items.length > MAX_DRIVE_ITEMS) return false;
   const perKind = { photo: 0, video: 0 };
   for (const item of items) {
     if (!isPlainObject(item) || !exactKeys(item, ['id', 'name', 'mime_type', 'kind', 'size_bytes'])) return false;
