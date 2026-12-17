@@ -32,9 +32,9 @@ function isPipeUrlList(v) {
 }
 function isEmptyUrlField(v) { return v === '' || (Array.isArray(v) && v.length === 0); }
 function isDriveItemsB64(v) {
-  if (typeof v !== 'string' || !v || v.length > 200000 || !/^[A-Za-z0-9+/=]+$/.test(v)) return false;
+  if (typeof v !== 'string' || !v || v.length > 200000 || !/^[A-Za-z0-9+/_=-]+$/.test(v)) return false;
   let items;
-  try { items = JSON.parse(Buffer.from(v, 'base64').toString('utf8')); } catch { return false; }
+  try { items = JSON.parse(Buffer.from(v, 'base64url').toString('utf8')); } catch { return false; }
   if (!Array.isArray(items) || items.length > MAX_DRIVE_ITEMS) return false;
   const perKind = { photo: 0, video: 0 };
   for (const item of items) {
@@ -45,7 +45,7 @@ function isDriveItemsB64(v) {
     if (item.kind !== 'photo' && item.kind !== 'video') return false;
     if (item.kind === 'photo' && !item.mime_type.startsWith('image/')) return false;
     if (item.kind === 'video' && !item.mime_type.startsWith('video/')) return false;
-    if (!Number.isSafeInteger(item.size_bytes) || item.size_bytes < 0 || item.size_bytes > 20000000000) return false;
+    if (item.size_bytes !== null && (!Number.isSafeInteger(item.size_bytes) || item.size_bytes < 0 || item.size_bytes > 20000000000)) return false;
     perKind[item.kind] += 1;
     if (perKind[item.kind] > 200) return false;
   }
