@@ -60,7 +60,7 @@ function kindLabel(entry: DrivePickerEntry): string {
 }
 
 function escapeDriveQuery(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  return value.replace(/\\/g, () => "\\\\").replace(/'/g, "\\'");
 }
 
 function formatBytes(size?: string): string {
@@ -180,8 +180,8 @@ export default function DriveFilePicker({ accessToken, maxPerKind = 200, onDone,
     };
   }, []);
   const selectedList = useMemo(() => Array.from(selected.values()), [selected]);
-  const videoCount = selectedList.filter((doc) => doc.mimeType.startsWith("video/")).length;
-  const photoCount = selectedList.filter((doc) => doc.mimeType.startsWith("image/")).length;
+  const videoCount = selectedList.filter((doc) => (doc.mimeType ?? "").startsWith("video/")).length;
+  const photoCount = selectedList.filter((doc) => (doc.mimeType ?? "").startsWith("image/")).length;
 
   const clearSearch = () => {
     setSearch("");
@@ -222,8 +222,7 @@ export default function DriveFilePicker({ accessToken, maxPerKind = 200, onDone,
       id: entry.id,
       name: entry.name,
       mimeType: entry.mimeType,
-      size: entry.size ? Number(entry.size) : undefined,
-      url: `https://drive.google.com/file/d/${entry.id}/view`,
+      sizeBytes: entry.size ? Number(entry.size) : undefined,
     });
     setSelected(next);
   };
