@@ -2,12 +2,13 @@ import ThemeToggle from './ThemeToggle'
 import PhotoCarouselBuilder from './PhotoCarouselBuilder'
 import CaptionStudio from './CaptionStudio'
 import NumberedArchive from './NumberedArchive'; import ArchiveDriveCreate from './ArchiveDriveCreate'
+import Automations from './Automations'
 import ReverseEngineer from './ReverseEngineer'
 import ScheduleManager from './ScheduleManager'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Archive, ArrowRight, CalendarDays, Clapperboard, Camera, CheckCircle2, ChevronDown, Download, FileText, FolderPlus, ImagePlus, LayoutDashboard, LogOut, Palette, Plus, RefreshCw, ShieldCheck, Sparkles, UploadCloud, WandSparkles } from 'lucide-react'
+import { ArrowRight, CalendarDays, Clapperboard, Camera, CheckCircle2, ChevronDown, Download, FileText, FolderPlus, ImagePlus, LayoutDashboard, LogOut, Palette, Plus, RefreshCw, ShieldCheck, Sparkles, UploadCloud, WandSparkles } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import TeamManagement from './TeamManagement'
 import type { ImportedEvent } from './lib/pdf'
@@ -19,7 +20,7 @@ type ClubEvent = { id: string; organization_id: string; kind: 'match' | 'trainin
 type Caption = { id: string; organization_id: string; event_id: string; content: string; status: 'draft' | 'approved' }
 type Photo = { id: string; filename: string; storage_path: string; signedUrl?: string }
 type Provision = { status: string; make_folder_id?: number | null; scenario_ids?: Record<string, number> }
-type View = 'content' | 'reel' | 'reverse' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams'
+type View = 'automations' | 'reel' | 'reverse' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams'
 type PdfFlow = {
   organizationId: string
   filename: string
@@ -488,7 +489,7 @@ export default function PlatformApp() {
   const confirmed = events.filter(ev => ev.status === 'confirmed').length
   const graphicEvent = events.find(e => e.id === graphicEventId) || events[0]
   const overviewSections: { id: View; label: string; icon: typeof LayoutDashboard }[] = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'teams', label: 'Teams', icon: FolderPlus }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette }]; const inOverview = overviewSections.some((s) => s.id === view); const navigation: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'content', label: 'Archive', icon: Archive }, { id: 'reel', label: 'Reel Generator', icon: Clapperboard },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'reel', label: 'Reel Generator', icon: Clapperboard }, { id: 'automations', label: 'Automations', icon: WandSparkles },
     { id: 'reverse', label: 'Reverse Engineer', icon: Sparkles }, 
     { id: 'photos', label: 'Photography', icon: Camera }, { id: 'branding', label: 'Brand Kit', icon: Palette },
   ]
@@ -801,7 +802,7 @@ export default function PlatformApp() {
   </div>
 </details>
 <ScheduleManager client={client} organizationId={org.id} onDeleted={() => refreshWorkspace(org)} /></>}
-      {view === 'content' && <NumberedArchive />}{view === 'reel' && <ArchiveDriveCreate />}
+      {view === 'reel' && <><ArchiveDriveCreate /><details style={{ margin: "24px 0" }}><summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 18 }}>Archive analytics</summary><NumberedArchive analyticsOnly /></details></>}{view === 'automations' && <Automations />}
       {view === 'reverse' && <ReverseEngineer />}
       {view === 'studio' && (
         <CaptionStudio

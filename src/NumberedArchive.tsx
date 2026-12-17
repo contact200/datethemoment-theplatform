@@ -4,7 +4,7 @@ import ArchiveDriveCreate from "./ArchiveDriveCreate"
 type Row={code:number;name:string;meaning:string;render_use:string;sections:number;files:number;seconds:number}
 type Tracker=Record<string,unknown>
 const num=(v:unknown)=>typeof v==="number"?v:Number(v??0)
-export default function NumberedArchive(){
+export default function NumberedArchive({ analyticsOnly = false }: { analyticsOnly?: boolean } = {}){
 const [rows,setRows]=useState<Row[]>([]);const [tracker,setTracker]=useState<Tracker|null>(null);const [totals,setTotals]=useState<Tracker|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(true)
 useEffect(()=>{let live=true;(async()=>{if(!configured||!supabase){setError("Archive data is not configured.");setLoading(false);return}
 const [counts,tr,tot]=await Promise.all([supabase.from("archive_code_counts").select("code,name,meaning,render_use,sections,files,seconds").order("code"),supabase.from("content_tracker").select("*").limit(1).maybeSingle(),supabase.from("archive_totals").select("files").maybeSingle()])
@@ -13,7 +13,7 @@ const sections=rows.reduce((a,r)=>a+num(r.sections),0);const seconds=rows.reduce
 return <section style={{maxWidth:1100,margin:"0 auto",padding:"28px 20px 60px"}}>
 <div className="pl-kicker">NUMBERED ARCHIVE</div>
 
-<ArchiveDriveCreate/>
+{!analyticsOnly && <ArchiveDriveCreate/>}
 {loading&&<p>Loading archive counts…</p>}{error&&<p role="alert">Could not load archive counts: {error}</p>}
 {!loading&&!error&&<>
 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:14,margin:"24px 0"}}>

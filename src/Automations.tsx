@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "./lib/supabase";
+import { openDrivePicker } from "./lib/drivePicker";
+import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
+import { RENDER_WEBHOOK_URL } from "./lib/engine";
+import { PREVIEW_SLUGS, TEMPLATES } from "./ArchiveDriveCreate";
+import ReelFeedback from "./ReelFeedback";
+
+type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
+type Run = { id: string; batch_id: string; template: string; status: string; source: string; created_at: string; detail: string | null };
+const PREVIEW_BASE = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/";
+export default function Automations() {
+  const [auto, setAuto] = useState<Automation | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [ready, setReady] = useState<Record<string, string[]>>({});
+  const [unindexed, setUnindexed] = useState<string[]>([]);
+  const [status, setStatus] = useState("Loading...");
+  const [busy, setBusy] = useState(false);
+  const loadRuns = useCallback(async () => {
+    const { data } = await supabase!.from("reel_automation_runs").select("id,batch_id,template,status,source,created_at,detail").order("created_at", { ascending: false }).limit(12);
+    if (data) setRuns(data as Run[]);
+  }, []);
+  useEffect(() => {
+    (async () => {
+      const { data, error } = await supabase!.from("reel_automations").select("id,enabled,template,cadence_hours,footage,last_run_at,last_batch_id").maybeSingle();
+      if (error) { setStatus("Automations unavailable: " + error.message); return; }
+      if (data) { setAuto(data as Automation); setStatus(""); }
+      else {
+        const ins = await supabase!.from("reel_automations").insert({}).select("id,enabled,template,cadence_hours,footage,last_run_at,last_batch_id").single();
+        if (ins.error) { setStatus("Automations unavailable: " + ins.error.message); return; }
+        setAuto(ins.data as Automation); setStatus("");
+      }
+      loadRuns();
+    })();
+  }, [loadRuns]);
+  async function save(patch: Partial<Automation>, message = "Saved.") {
+    if (!auto) return;
+    const next = { ...auto, ...patch }; setAuto(next); setBusy(true);
+    const { error } = await supabase!.from("reel_automations").update({ enabled: next.enabled, template: next.template, cadence_hours: next.cadence_hours, footage: next.footage, updated_at: new Date().toISOString() }).eq("id", auto.id);
+    setBusy(false); setStatus(error ? "Could not save: " + error.message : message);
+    if (error) setAuto(auto);
+  }
+  async function checkIndexed(items: DriveFootageItem[]) {
+    if (!items.length) { setUnindexed([]); return; }
+    const { data, error } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", items.map((f) => f.id));
+    if (error || !data) return;
+    const indexed = new Set(data.map((r: { drive_file_id: string }) => r.drive_file_id));
+    setUnindexed(items.filter((f) => !indexed.has(f.id)).map((f) => f.name));
+  }
+  useEffect(() => { if (auto) checkIndexed(auto.footage); }, [auto?.id, auto?.footage]);
+  async function choose(add: boolean) {
+    if (!auto) return;
+    try {
+      const picked = await openDrivePicker(200);
+      if (!picked || !picked.length) return;
+      const merged = add ? [...auto.footage, ...picked.filter((f) => !auto.footage.some((x) => x.id === f.id))] : picked;
+      await save({ footage: merged }, merged.length + " footage file(s) saved to your automation pool.");
+    } catch (e) { setStatus(e instanceof Error ? e.message : "Google Drive picker failed."); }
+  }
+  async function runNow() {
+    if (!auto || !auto.footage.length || busy) return;
+    setBusy(true); setStatus("Sending one generation from your saved pool...");
+    const batch = "autorun-" + auto.id + "-" + Date.now();
+    try {
+      const res = await fetch(RENDER_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true }) });
+      if (!res.ok) throw new Error("Run failed (" + res.status + "). Nothing was rendered.");
+      setStatus("Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
+      setTimeout(loadRuns, 15000);
+    } catch (e) { setStatus(e instanceof Error ? e.message : "Run failed."); }
+    setBusy(false);
+  }
+  useEffect(() => {
+    if (!runs.some((r) => r.status === "running")) return;
+    const t = setInterval(loadRuns, 20000); return () => clearInterval(t);
+  }, [runs, loadRuns]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const next: Record<string, string[]> = {};
+      for (const run of runs) {
+        const slugs = run.template === "all_versions" ? PREVIEW_SLUGS : [run.template];
+        const found: string[] = [];
+        for (const slug of slugs) { try { const r = await fetch(PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4", { method: "HEAD" }); if (r.ok) found.push(slug); } catch { /* still rendering */ } }
+        next[run.batch_id] = found;
+      }
+      if (live) setReady(next);
+    })();
+    return () => { live = false; };
+  }, [runs]);
+  if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><p role="status">{status}</p></div>;
+  const indexedCount = auto.footage.length - unindexed.length;
+  const canRun = auto.footage.length > 0 && indexedCount > 0 && !busy;
+  return (
+    <div style={{ padding: 24, maxWidth: 1100 }}>
+      <h2>Automations</h2>
+      <p>Choose a pool of footage once. Each generation auto-shuffles with a fresh seed, unused and least-used indexed sections first, so you get something new each time. Previews land here with feedback, plus Telegram review. Nothing is posted, and nothing runs until you press Start or Run now.</p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
+        <button type="button" className="btn" onClick={() => choose(false)} disabled={busy}>Choose footage</button>
+        <button type="button" className="btn" onClick={() => choose(true)} disabled={busy || !auto.footage.length}>Add more footage</button>
+        <button type="button" className="btn" onClick={() => save({ footage: [], enabled: false }, "Footage pool cleared and automation paused.")} disabled={busy || !auto.footage.length}>Clear footage</button>
+        <span>{auto.footage.length} file(s) in pool{unindexed.length ? ", " + unindexed.length + " not indexed yet (skipped by the renderer)" : ""}</span>
+      </div>
+      {auto.footage.length > 0 && <ul style={{ maxHeight: 160, overflow: "auto" }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul>}
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
+        <label>Template <select aria-label="Automation template" value={auto.template} onChange={(e) => save({ template: e.target.value })} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Cadence <select aria-label="Automation cadence" value={auto.cadence_hours} onChange={(e) => save({ cadence_hours: Number(e.target.value) })} className="btn"><option value={24}>Daily</option><option value={48}>Every 2 days</option><option value={168}>Weekly</option></select></label>
+        {auto.enabled
+          ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Automation paused. Scheduled generations stop until you press Start.")} disabled={busy}>Pause</button>
+          : <button type="button" onClick={() => save({ enabled: true }, "Automation started. Make checks daily and generates when your cadence is due.")} disabled={!canRun} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "14px 28px", fontWeight: 800, cursor: canRun ? "pointer" : "not-allowed", opacity: canRun ? 1 : 0.45 }}>Start</button>}
+        <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
+        <span>{auto.enabled ? "Running on your cadence." : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
+      </div>
+      {status && <p role="status">{status}</p>}
+      <h3>Generations</h3>
+      {!runs.length && <p>No generations yet. Choose footage, then Start or Run now.</p>}
+      {runs.map((run) => (
+        <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
+          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {new Date(run.created_at).toLocaleString()} · {run.source} · {run.status}{run.detail ? " · " + run.detail : ""}</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
+            {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
+              const url = PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4";
+              const isReady = (ready[run.batch_id] || []).includes(slug);
+              return (
+                <div key={slug}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{(TEMPLATES.find(([v]) => v === slug) || [slug, slug])[1]}</div>
+                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : <p>{run.status === "running" ? "Rendering..." : "Preview not available."}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
