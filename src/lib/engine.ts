@@ -21,11 +21,11 @@ import { encodeDriveItemsB64, type DriveFootageItem } from './driveFootage'
 //    (Supabase + Google Sheet + Telegram review). They do not come back here.
 //
 // THE ONE MISSING VALUE: the Make webhook URL for the dispatch scenario.
-// Set it in the Netlify environment as VITE_MAKE_RENDER_WEBHOOK_URL.
+// Set it in the Netlify environment as MAKE_RENDER_WEBHOOK_URL (server-only).
 // Everything else is built and ready; without it the send stops with a
 // clear message instead of guessing an endpoint.
-export const RENDER_WEBHOOK_URL = (import.meta.env.VITE_MAKE_RENDER_WEBHOOK_URL as string | undefined) || ''
-export const engineConnected = Boolean(RENDER_WEBHOOK_URL)
+// Dispatch goes through the same-origin Netlify Function below; the Make webhook URL/API key are server-only env and never reach the browser.
+export const engineConnected = true ; export async function dispatchToEngine(payload: Record<string, unknown>): Promise<{ ok: boolean; status: number }> {   if (!supabase) return { ok: false, status: 401 }   const { data } = await supabase.auth.getSession(); const token = data.session?.access_token; if (!token) return { ok: false, status: 401 }   const res = await fetch('/.netlify/functions/engine-dispatch', {     method: 'POST',     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },     body: JSON.stringify(payload),   })   return { ok: res.ok, status: res.status } }
 
 // The single trigger. There is no other style Video Studio can send.
 export const ENGINE_STYLE = 'content_engine'
@@ -75,8 +75,7 @@ export async function sendToEngine(opts: {
   driveItems?: DriveFootageItem[]
   onFile: (file: File, stage: EngineFileStage, error?: string) => void
 }): Promise<{ photos: number; videos: number; dispatched: boolean; batchId: string }> {
-  if (!RENDER_WEBHOOK_URL) {
-    throw new Error('Engine not connected yet — the Make dispatch webhook URL is missing (VITE_MAKE_RENDER_WEBHOOK_URL).')
+      throw new Error('Engine not connected yet — the Make dispatch webhook URL is missing (MAKE_RENDER_WEBHOOK_URL (server-only)).')
   }
   if (!configured || !supabase) {
     throw new Error('Storage is not configured (VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY).')
@@ -126,11 +125,8 @@ export async function sendToEngine(opts: {
     drive_items_b64: encodeDriveItemsB64(driveItems),
   }
 
-  const res = await fetch(RENDER_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const res = await dispatchToEngine(payload)
+
   if (!res.ok) throw new Error('Engine webhook answered ' + res.status + '.')
 
   for (const file of sendList) opts.onFile(file, 'sent')
