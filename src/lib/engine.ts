@@ -121,7 +121,7 @@ export async function sendToEngine(opts: {
     photo_urls: photoUrls.join('|'),
     video_urls: videoUrls.join('|'),
     batch_id: batchId,
-    drive_items_b64: encodeDriveItemsB64(driveItems), }
+    drive_items_b64: encodeDriveItemsB64(driveItems),
   }
 
   const res = await dispatchToEngine(payload)
