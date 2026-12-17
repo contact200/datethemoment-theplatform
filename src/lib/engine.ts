@@ -75,8 +75,7 @@ export async function sendToEngine(opts: {
   driveItems?: DriveFootageItem[]
   onFile: (file: File, stage: EngineFileStage, error?: string) => void
 }): Promise<{ photos: number; videos: number; dispatched: boolean; batchId: string }> {
-      throw new Error('Engine not connected yet — the Make dispatch webhook URL is missing (MAKE_RENDER_WEBHOOK_URL (server-only)).')
-  }
+
   if (!configured || !supabase) {
     throw new Error('Storage is not configured (VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY).')
   }
