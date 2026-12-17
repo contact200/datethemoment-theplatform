@@ -1,5 +1,6 @@
 import { validateDriveDocs, type DriveFootageItem } from "./driveFootage";
 
+
 // Shared Google Drive picker. Opens at the My Drive root of the whole
 // Drive (no parent folder pin), folders navigable but not selectable,
 // only MP4/MOV videos selectable, multi-select, shared drives included.
@@ -15,19 +16,27 @@ function loadScript(src: string): Promise<void> {
     document.head.appendChild(s);
   });
 }
-export async function openDrivePicker(maxVideos = 200): Promise<DriveFootageItem[] | null> {
-  if (!CLIENT_ID || !API_KEY) throw new Error("Google Drive picker is not configured.");
+// Reuses the picker's existing Google client and drive.readonly consent.
+// The token is returned to the caller in browser memory only; it is never
+// logged, stored, or sent to the backend.
+export async function requestDriveAccessToken(hint?: string): Promise<string> {
+  if (!CLIENT_ID) throw new Error("Google Drive picker is not configured.");
   await loadScript("https://accounts.google.com/gsi/client");
-  await loadScript("https://apis.google.com/js/api.js");
-  const g = window as unknown as { google: any; gapi: any };
-  await new Promise<void>((resolve) => g.gapi.load("picker", () => resolve()));
-  const token = await new Promise<string>((resolve, reject) => {
+  const g = window as unknown as { google: any };
+  return new Promise<string>((resolve, reject) => {
     const client = g.google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID, scope: "https://www.googleapis.com/auth/drive.readonly",
+      client_id: CLIENT_ID, scope: "https://www.googleapis.com/auth/drive.readonly", ...(hint ? { hint } : {}),
       callback: (r: { access_token?: string; error?: string }) => r.access_token ? resolve(r.access_token) : reject(new Error(r.error || "Google sign-in failed")),
     });
     client.requestAccessToken({ prompt: "" });
   });
+}
+export async function openDrivePicker(maxVideos = 200): Promise<DriveFootageItem[] | null> {
+  if (!CLIENT_ID || !API_KEY) throw new Error("Google Drive picker is not configured.");
+  await loadScript("https://apis.google.com/js/api.js");
+  const token = await requestDriveAccessToken();
+  const g = window as unknown as { google: any; gapi: any };
+  await new Promise<void>((resolve) => g.gapi.load("picker", () => resolve()));
   return new Promise((resolve, reject) => {
     const view = new g.google.picker.DocsView()
       .setIncludeFolders(true)
