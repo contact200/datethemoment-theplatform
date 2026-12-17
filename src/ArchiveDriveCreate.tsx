@@ -202,7 +202,7 @@ export default function ArchiveDriveCreate() {
       {files.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <strong>{files.length} file{files.length === 1 ? "" : "s"} chosen</strong>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
+          <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 45%), 1fr))", gap: 8 }}>
             {files.map((f) => (
               <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, padding: "6px 8px", border: "1px solid #e5e7eb", borderRadius: 8 }}>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}>{f.name}</span>
