@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
+import UploadCreate from "./UploadCreate";
+
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
+import { recordRenderBatch } from "./lib/renderAgain";
 
 
 
@@ -150,6 +153,7 @@ export default function ArchiveDriveCreate() {
           auto_render: true,
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
+      void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
       setState({ batch: batchId, ready: [], expected: sentTemplate === "all_versions" ? PREVIEW_SLUGS : [sentTemplate], dispatchedAt: Date.now(), status: sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review." })
     } catch (e) {
@@ -215,6 +219,8 @@ export default function ArchiveDriveCreate() {
         </div>
       )}
       {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
+            <UploadCreate template={template} />
+      
       {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet, so Create is blocked for: {unindexed.join(", ")}. The renderer only uses indexed Archive sections; files elsewhere in Drive will work here once they are indexed.</p>}
       {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
