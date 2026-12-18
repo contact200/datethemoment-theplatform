@@ -2,7 +2,7 @@
 // The platform calls this function after a batch of files has been uploaded to the
 // private dtm-uploads bucket. It verifies the caller's Supabase session, checks the
 // batch belongs to that caller, then dispatches the upload-index workflow in
-// contact200/datethemoment-motion via the GitHub API. The GitHub token lives only in
+// contact200/datethemoment-numbered-archive via the GitHub API. The GitHub token lives only in
 // the Netlify environment variable GH_WORKFLOW_DISPATCH_TOKEN and is never exposed to
 // the browser. This function never touches Make, Receiver or Google Drive.
 //
@@ -18,7 +18,7 @@ const FILE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 const TEMPLATE_RE = /^[a-z0-9_-]{1,80}(:[0-9]{1,10})?$/;
 const UPLOAD_BUCKET = "dtm-uploads";
 const WORKFLOW_FILE = "upload-index.yml";
-const WORKFLOW_REPO = "contact200/datethemoment-motion";
+const WORKFLOW_REPO = "contact200/datethemoment-numbered-archive";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
