@@ -48,7 +48,7 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     const tick = async () => {
       const found = await findRenderPreview(newBatch, [template]);
       if (!live) return;
-      if (found.includes(template)) {
+      if (found?.includes(template)) {
         setNewReady(true);
         setNewStatus("Re-rendered preview is ready.");
       }
@@ -152,7 +152,7 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
           <p>{newReady ? "Re-rendered preview is ready." : newStatus || "Re-rendering with your feedback..."}</p>
           {newReady && (
             <>
-              <video controls preload="metadata" src={renderPreviewUrl(newBatch, template)} style={{ width: "100%", borderRadius: 12 }} />
+              <video controls preload="metadata" src={renderPreviewUrl(newBatch, template) ?? undefined} style={{ width: "100%", borderRadius: 12 }} />
               <ReelFeedback batch={newBatch} template={template} />
             </>
           )}
