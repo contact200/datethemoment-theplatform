@@ -44,7 +44,6 @@ export default function UploadCreate({ template }: { template: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<UploadBatchStatus | "idle">("idle");
   const [names, setNames] = useState<string[]>([]);
-  const [uploaded, setUploaded] = useState<UploadFileRecord[]>([]);
   const [indexedCount, setIndexedCount] = useState(0);
   const [uploadedCount, setUploadedCount] = useState(0);
   const [error, setError] = useState("");
@@ -63,7 +62,6 @@ export default function UploadCreate({ template }: { template: string }) {
         if (phase === "indexing") {
           const files = await fetchUploadFiles(batchId);
           if (stopped) return;
-          setUploaded(files);
           const failed = files.find((f) => f.status === "error");
           if (failed) {
             setError(failed.error || `Indexing failed for ${failed.file_name}.`);
@@ -103,7 +101,6 @@ export default function UploadCreate({ template }: { template: string }) {
     if (!list || list.length === 0 || busy) return;
     const picked = Array.from(list);
     setError("");
-    setUploaded([]);
     setIndexedCount(0);
     setUploadedCount(0);
     setReadySlug(null);
@@ -135,7 +132,6 @@ export default function UploadCreate({ template }: { template: string }) {
         records.push(record);
         setUploadedCount(records.length);
       }
-      setUploaded(records);
       await dispatchUploadIndex(id, template, records.map((r) => r.id));
       setPhase("indexing");
     } catch (e) {
@@ -147,7 +143,6 @@ export default function UploadCreate({ template }: { template: string }) {
   function reset() {
     setPhase("idle");
     setNames([]);
-    setUploaded([]);
     setIndexedCount(0);
     setUploadedCount(0);
     setError("");
