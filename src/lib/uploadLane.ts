@@ -199,20 +199,32 @@ export async function dispatchUploadRender(
   return true;
 }
 
-// Best-effort check for a finished render: the Receiver records finished renders
-// as assets rows carrying the dispatch batch_id. Returns true when at least one
-// render asset exists for the batch. Returns false (never throws) when the table
-// cannot be read, so polling keeps showing 'rendering' instead of failing.
-export async function hasRenderAsset(batchId: string): Promise<boolean> {
-  try {
-    const { data, error } = await supabase
-      .from("assets")
-      .select("id")
-      .eq("batch_id", batchId)
-      .limit(1);
-    if (error) return false;
-    return (data?.length ?? 0) > 0;
-  } catch {
-    return false;
-  }
+// Ready check for a render, mirroring ArchiveDriveCreate.checkPreviews: finished
+// renders are public objects archive-previews/<batch>/<slug>.mp4 in the
+// dtm-socialmedia-video-public bucket. HEAD requests find them without downloading
+// the video. Returns the first ready slug, or null when nothing is ready yet.
+export async function findRenderPreview(batchId: string, slugs: string[]): Promise<string | null> {
+  const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  if (!base) return null;
+  const found: string[] = [];
+  await Promise.all(
+    slugs.map(async (slug) => {
+      try {
+        const res = await fetch(
+          `${base}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batchId}/${slug}.mp4`,
+          { method: "HEAD" }
+        );
+        if (res.ok) found.push(slug);
+      } catch {
+        // Not ready yet.
+      }
+    })
+  );
+  return found[0] ?? null;
+}
+
+export function renderPreviewUrl(batchId: string, slug: string): string | null {
+  const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  if (!base) return null;
+  return `${base}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batchId}/${slug}.mp4`;
 }
