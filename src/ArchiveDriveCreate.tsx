@@ -6,6 +6,7 @@ import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
+import { recordRenderBatch } from "./lib/renderAgain";
 
 
 
@@ -152,6 +153,7 @@ export default function ArchiveDriveCreate() {
           auto_render: true,
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
+      void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
       setState({ batch: batchId, ready: [], expected: sentTemplate === "all_versions" ? PREVIEW_SLUGS : [sentTemplate], dispatchedAt: Date.now(), status: sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review." })
     } catch (e) {
