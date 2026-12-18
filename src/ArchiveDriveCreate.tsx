@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
+import UploadCreate from "./UploadCreate";
+
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
 import { dispatchToEngine } from "./lib/engine"
@@ -215,6 +217,8 @@ export default function ArchiveDriveCreate() {
         </div>
       )}
       {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
+            <UploadCreate template={template} />
+      
       {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet, so Create is blocked for: {unindexed.join(", ")}. The renderer only uses indexed Archive sections; files elsewhere in Drive will work here once they are indexed.</p>}
       {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
