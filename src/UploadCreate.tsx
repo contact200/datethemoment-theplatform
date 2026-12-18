@@ -7,6 +7,7 @@
 // the render is ready, its preview video is shown below the status.
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_SLUGS } from "./ArchiveDriveCreate";
+import ReelFeedback from "./ReelFeedback";
 import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
@@ -231,6 +232,7 @@ export default function UploadCreate({ template }: { template: string }) {
         <div style={{ marginTop: 16 }}>
           <strong>Preview</strong>
           <video controls preload="metadata" src={previewUrl} style={{ width: "100%", borderRadius: 8, marginTop: 8 }} />
+          <ReelFeedback batch={batchId} template={readySlug ?? template} />
         </div>
       )}
     </div>
