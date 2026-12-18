@@ -9,6 +9,7 @@
 import { supabase as supabaseClient } from "./supabase";
 import { dispatchToEngine } from "./engine";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./driveFootage";
+import { recordRenderBatch } from "./renderAgain";
 // Nullable in type only; narrow it once here.
 const supabase = supabaseClient!;
 
@@ -198,6 +199,8 @@ export async function dispatchUploadRender(
       .eq("batch_id", batchId);
     throw new Error(`Render dispatch failed (HTTP ${res.status}).`);
   }
+  
+  void recordRenderBatch({ batch_id: batchId, source: "upload", template, file_ids: files.map((f) => f.id) });
   return true;
 }
 
