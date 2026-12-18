@@ -6,9 +6,11 @@
 // upload-index-dispatch Netlify function). When every file in a batch is indexed, the
 // render is dispatched through the existing engine-dispatch / Make route, exactly like
 // a Drive reel, so the finished video lands in the platform previews + Telegram review.
-import { supabase } from "./supabase";
+import { supabase as supabaseClient } from "./supabase";
 import { dispatchToEngine } from "./engine";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./driveFootage";
+// Nullable in type only; narrow it once here.
+const supabase = supabaseClient!;
 
 export const UPLOAD_BUCKET = "dtm-uploads";
 export const MAX_UPLOAD_FILES = 20;
