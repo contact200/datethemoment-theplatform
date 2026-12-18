@@ -3,16 +3,19 @@
 // indexing starts automatically, and when indexing finishes the render is dispatched
 // through the existing engine-dispatch / Make route, so the finished video lands in
 // the platform previews + Telegram review like a normal render. Status shown here is
-// one line: uploading -> indexing -> rendering -> ready (or an error message).
+// one line: uploading -> indexing -> rendering -> ready (or an error message). When
+// the render is ready, its preview video is shown below the status.
 import { useEffect, useRef, useState } from "react";
+import { PREVIEW_SLUGS } from "./ArchiveDriveCreate";
 import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
   dispatchUploadIndex,
   dispatchUploadRender,
   fetchUploadFiles,
-  hasRenderAsset,
+  findRenderPreview,
   newUploadBatchId,
+  renderPreviewUrl,
   uploadOneFile,
   type UploadBatchStatus,
   type UploadFileRecord,
@@ -27,9 +30,9 @@ function phaseLabel(phase: UploadBatchStatus, done: number, total: number): stri
     case "indexing":
       return `Indexing ${done} of ${total} files...`;
     case "rendering":
-      return "Rendering... the finished video will appear in Previews below.";
+      return "Rendering... the finished video will appear below when it is ready.";
     case "ready":
-      return "Ready — your video is in Previews below.";
+      return "Ready — your video is below.";
     case "error":
       return "Upload failed.";
     default:
@@ -46,9 +49,10 @@ export default function UploadCreate({ template }: { template: string }) {
   const [uploadedCount, setUploadedCount] = useState(0);
   const [error, setError] = useState("");
   const [batchId, setBatchId] = useState("");
+  const [readySlug, setReadySlug] = useState<string | null>(null);
   const busy = phase === "uploading" || phase === "indexing" || phase === "rendering";
 
-  // Poll the registry while a batch is indexing, then while it is rendering.
+  // Poll the registry while a batch is indexing, then look for the finished render.
   // When every file is indexed, dispatch the render once (the claim in
   // dispatchUploadRender guards against a second dispatch from another tick/tab).
   useEffect(() => {
@@ -74,8 +78,10 @@ export default function UploadCreate({ template }: { template: string }) {
             if (dispatched) setPhase("rendering");
           }
         } else if (phase === "rendering") {
-          if (await hasRenderAsset(batchId)) {
-            if (!stopped) setPhase("ready");
+          const slug = await findRenderPreview(batchId, PREVIEW_SLUGS);
+          if (!stopped && slug) {
+            setReadySlug(slug);
+            setPhase("ready");
           }
         }
       } catch (e) {
@@ -100,6 +106,7 @@ export default function UploadCreate({ template }: { template: string }) {
     setUploaded([]);
     setIndexedCount(0);
     setUploadedCount(0);
+    setReadySlug(null);
     if (picked.length > MAX_UPLOAD_FILES) {
       setError(`Choose up to ${MAX_UPLOAD_FILES} files at a time.`);
       setPhase("error");
@@ -145,6 +152,7 @@ export default function UploadCreate({ template }: { template: string }) {
     setUploadedCount(0);
     setError("");
     setBatchId("");
+    setReadySlug(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -158,6 +166,8 @@ export default function UploadCreate({ template }: { template: string }) {
           : phase === "rendering" || phase === "ready"
             ? phaseLabel(phase, names.length, names.length)
             : "";
+
+  const previewUrl = phase === "ready" && readySlug ? renderPreviewUrl(batchId, readySlug) : null;
 
   return (
     <div style={{ marginTop: 16 }}>
@@ -221,6 +231,12 @@ export default function UploadCreate({ template }: { template: string }) {
         <p role="status" style={{ marginTop: 16 }}>
           {statusText}
         </p>
+      )}
+      {previewUrl && (
+        <div style={{ marginTop: 16 }}>
+          <strong>Preview</strong>
+          <video controls preload="metadata" src={previewUrl} style={{ width: "100%", borderRadius: 8, marginTop: 8 }} />
+        </div>
       )}
     </div>
   );
