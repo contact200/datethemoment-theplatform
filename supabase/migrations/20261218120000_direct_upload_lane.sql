@@ -67,3 +67,13 @@ create policy dtm_uploads_select on storage.objects for select to authenticated
 drop policy if exists dtm_uploads_delete on storage.objects;
 create policy dtm_uploads_delete on storage.objects for delete to authenticated
   using (bucket_id = 'dtm-uploads');
+-- Table-level grants. PostgreSQL checks the role's table privilege before
+-- evaluating RLS, so without these the calls fail with 42501 even when the
+-- RLS policy would allow the row. The browser (authenticated) manages its
+-- own rows; the GitHub Actions indexer/renderer (service_role) reads and
+-- writes these tables and archive_sections.
+grant select, insert, update, delete on public.dtm_upload_batches to authenticated;
+grant select, insert, update, delete on public.dtm_upload_files to authenticated;
+grant select, insert, update, delete on public.dtm_upload_batches to service_role;
+grant select, insert, update, delete on public.dtm_upload_files to service_role;
+grant select, insert, update, delete on public.archive_sections to service_role;
