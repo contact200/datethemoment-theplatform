@@ -18,3 +18,8 @@ create index if not exists dtm_render_batches_parent_idx on public.dtm_render_ba
 alter table public.dtm_render_batches enable row level security;
 drop policy if exists dtm_render_batches_own on public.dtm_render_batches;
 create policy dtm_render_batches_own on public.dtm_render_batches for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- Table-level grants (see the direct-upload migration): the browser manages
+-- its own rows through RLS, and the render-again function (service_role)
+-- inserts the new batch row.
+grant select, insert, update, delete on public.dtm_render_batches to authenticated;
+grant select, insert, update, delete on public.dtm_render_batches to service_role;
