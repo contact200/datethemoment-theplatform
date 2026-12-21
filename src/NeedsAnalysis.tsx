@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { supabase, configured } from "./lib/supabase"
+import { requestDriveAccessToken } from "./lib/drivePicker"
 
 type Section = {
   id: string
@@ -64,9 +65,109 @@ function chips(s: Section): string[] {
   return out
 }
 
+function SectionPreview({ section, fileName }: { section: Section; fileName?: string }) {
+  const start = num(section.start_s) ?? 0
+  const end = num(section.end_s) ?? start
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [mode, setMode] = useState<"stream" | "drive">("stream")
+  const [token, setToken] = useState<string | null>(null)
+  const [tokenError, setTokenError] = useState("")
+  const [connecting, setConnecting] = useState(false)
+
+  useEffect(() => {
+    setMode("stream")
+    setTokenError("")
+  }, [section.id])
+
+  const directUrl = `https://drive.google.com/uc?export=download&confirm=t&id=${section.drive_file_id}`
+  const authedUrl = token
+    ? `https://www.googleapis.com/drive/v3/files/${section.drive_file_id}?alt=media&access_token=${token}`
+    : ""
+  const src = authedUrl || directUrl
+  const previewUrl = `https://drive.google.com/file/d/${section.drive_file_id}/preview`
+  const viewUrl = `https://drive.google.com/file/d/${section.drive_file_id}/view`
+
+  function seekToStart() {
+    const v = videoRef.current
+    if (v && Math.abs(v.currentTime - start) > 0.5) v.currentTime = start
+  }
+
+  async function connectDrive() {
+    setTokenError("")
+    setConnecting(true)
+    try {
+      setToken(await requestDriveAccessToken())
+      setMode("stream")
+    } catch (e) {
+      setTokenError(e instanceof Error ? e.message : "Could not connect to Drive.")
+    } finally {
+      setConnecting(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      {mode === "stream" ? (
+        <video
+          key={`${section.id}-${token ? "auth" : "direct"}`}
+          ref={videoRef}
+          controls
+          playsInline
+          preload="metadata"
+          src={`${src}#t=${start},${end}`}
+          onLoadedMetadata={seekToStart}
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget
+            if (v.currentTime >= end) {
+              v.pause()
+              v.currentTime = end
+            }
+          }}
+          onError={() => setMode("drive")}
+          style={{ width: "100%", maxHeight: 360, background: "#000", borderRadius: 8 }}
+        />
+      ) : (
+        <iframe
+          title={`Preview of ${fileName ?? section.drive_file_id}`}
+          src={previewUrl}
+          allow="autoplay"
+          style={{ width: "100%", height: 360, border: 0, borderRadius: 8, background: "#000" }}
+        />
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 8, alignItems: "center" }}>
+        {mode === "stream" ? (
+          <button
+            className="pl-btn pl-btn--ghost"
+            onClick={() => {
+              const v = videoRef.current
+              if (!v) return
+              v.currentTime = start
+              void v.play()
+            }}
+          >
+            Replay segment
+          </button>
+        ) : (
+          <>
+            <span>Direct playback failed — playing in Drive. Seek to {fmtTime(start)}.</span>
+            <button className="pl-btn pl-btn--ghost" disabled={connecting} onClick={connectDrive}>
+              {connecting ? "Connecting…" : "Try with Drive sign-in"}
+            </button>
+            {tokenError && <span role="alert">{tokenError}</span>}
+          </>
+        )}
+        <a href={viewUrl} target="_blank" rel="noreferrer">
+          Open in Drive ↗
+        </a>
+      </div>
+    </div>
+  )
+}
+
 export default function NeedsAnalysis() {
   const [sections, setSections] = useState<Section[]>([])
   const [codes, setCodes] = useState<CodeKey[]>(FALLBACK_CODES)
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -187,9 +288,11 @@ export default function NeedsAnalysis() {
                 {cs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cs.map(c => <span key={c} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 999, padding: "2px 9px", fontSize: 12.5 }}>{c}</span>)}</div>}
                 {leg && leg.labels.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>{leg.labels.map(l => <span key={l} style={{ border: "1px dashed rgba(127,127,127,.5)", borderRadius: 999, padding: "2px 9px", fontSize: 12.5 }}>{l}</span>)}</div>}
                 {leg && leg.transcript && <div style={{ opacity: .75, fontSize: 13, marginTop: 6, fontStyle: "italic" }}>“{leg.transcript.length > 220 ? `${leg.transcript.slice(0, 220)}…` : leg.transcript}”</div>}
-                <div style={{ opacity: .5, fontSize: 12, marginTop: 4 }}>{s.measurement_source}</div>
+                                    <div style={{ opacity: .5, fontSize: 12, marginTop: 4 }}>{s.measurement_source}</div>
+                    {previewId === s.id && <SectionPreview section={s} />}
               </div>
-              <select aria-label="Set code" defaultValue="" disabled={saving.has(s.id)}
+                                <button className="pl-btn pl-btn--ghost" onClick={() => setPreviewId(previewId === s.id ? null : s.id)}>{previewId === s.id ? "Hide preview" : "Preview"}</button>
+                  <select aria-label="Set code" defaultValue="" disabled={saving.has(s.id)}
                 onChange={e => { const v = Number(e.target.value); if (!Number.isNaN(v)) void applyVerdict([s], v) }}
                 style={{ background: "transparent", color: "inherit", border: "1px solid rgba(127,127,127,.45)", borderRadius: 10, padding: "8px 10px", font: "inherit", maxWidth: 230 }}>
                 <option value="" disabled>Set code…</option>
