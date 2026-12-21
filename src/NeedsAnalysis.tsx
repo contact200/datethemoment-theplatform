@@ -149,7 +149,7 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
           </button>
         ) : (
           <>
-            <span>Direct playback failed — playing in Drive. Seek to {fmtTime(start)}.</span>
+            <span>Direct playback failed — playing in Drive. Seek to {clock(start)}.</span>
             <button className="pl-btn pl-btn--ghost" disabled={connecting} onClick={connectDrive}>
               {connecting ? "Connecting…" : "Try with Drive sign-in"}
             </button>
