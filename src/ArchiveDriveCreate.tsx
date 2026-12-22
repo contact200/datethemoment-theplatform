@@ -55,7 +55,7 @@ function loadState(): CreateState {
         dispatchedAt: typeof p.dispatchedAt === "number" ? p.dispatchedAt : null,
       }
     }
-  } catch { /* storage unavailable: start clean */ }
+  } catch { /* storage unavailable: start clean */ } /* Batches saved before expected was persisted: derive it from the saved template so a reload shows the right tile. */ if (saved.batch && !saved.expected.length) saved.expected = saved.template === "all_versions" ? [...PREVIEW_SLUGS] : [saved.template]
   const fromUrl = new URLSearchParams(location.search).get("batch") || ""
   if (fromUrl && BATCH_RE.test(fromUrl) && fromUrl !== saved.batch) {
     return { ...saved, batch: fromUrl, ready: [], expected: [], status: "", dispatchedAt: null }
@@ -69,8 +69,8 @@ const listeners = new Set<() => void>()
 function setState(patch: Partial<CreateState>) {
   state = { ...state, ...patch }
   try {
-    const { files, batch, ready, template, status, dispatchedAt } = state
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, template, status, dispatchedAt }))
+    const { files, batch, ready, expected, template, status, dispatchedAt } = state
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, expected, template, status, dispatchedAt }))
   } catch { /* storage unavailable: session state still holds */ }
   listeners.forEach((l) => l())
   syncPolling()
