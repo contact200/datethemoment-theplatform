@@ -201,7 +201,7 @@ export default function ArchiveDriveCreate() {
           batch_id: batchId,
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
-        variations: sentVariations,
+        variations: sentVariations, diagnostic: new URLSearchParams(window.location.search).has("diagnostic"),
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
