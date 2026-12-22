@@ -10,11 +10,11 @@ import { recordRenderBatch } from "./lib/renderAgain";
 
 
 
-export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
+export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
-export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
+export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong")
 // List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
 export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
 
@@ -181,7 +181,7 @@ export default function ArchiveDriveCreate() {
 
     const sentFiles = state.files
     const sentTemplate = state.template
-    const sentVariations = sentTemplate === "all_versions" ? 1 : state.variations
+    const sentVariations = sentTemplate === "all_versions" || sentTemplate === "youtubelong" ? 1 : state.variations
     setState({ busy: true })
     try {
       const batchId = `archive-${crypto.randomUUID()}`
@@ -242,7 +242,7 @@ export default function ArchiveDriveCreate() {
           Choose from Google Drive
         </button>
         <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-        <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
+        <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions" || template === "youtubelong"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
         <button type="button" onClick={() => create()} disabled={busy || !files.length || unindexed.length > 0} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
