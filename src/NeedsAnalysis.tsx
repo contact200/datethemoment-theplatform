@@ -66,7 +66,7 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
     setTokenError("")
     setConnecting(true)
     try {
-      setToken(await requestDriveAccessToken())
+      setToken(await driveTokenOnce())
       setMode("stream")
     } catch (e) {
       setTokenError(e instanceof Error ? e.message : "Could not connect to Drive.")
@@ -332,13 +332,13 @@ function reviewKeyDown(e: ReviewKeyEvent, sections: Section[], fail: (s: Section
   buttons[nextIndex].scrollIntoView({ block: "nearest" })
 }
 
-function OverviewPreview({ section, onTogglePreview }: { section: Section; onTogglePreview: () => void }) {
+let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): Promise<string> { if (!sharedDriveToken) sharedDriveToken = requestDriveAccessToken().catch((e) => { sharedDriveToken = null; throw e }); return sharedDriveToken } function OverviewPreview({ section, onTogglePreview }: { section: Section; onTogglePreview: () => void }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const timerRef = useRef<number | null>(null)
   const holdRef = useRef<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [token, setToken] = useState<string | null>(null)
-  const [triedToken, setTriedToken] = useState(false)
+  const [triedToken, setTriedToken] = useState(false); const [failed, setFailed] = useState(false); const intentRef = useRef(false)
   const start = num(section.start_s)
   const end = num(section.end_s)
   const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
@@ -367,21 +367,21 @@ function OverviewPreview({ section, onTogglePreview }: { section: Section; onTog
     if (!v || timerRef.current !== null) return
     const samples = overviewSamples(section)
     let index = 0
-    setPlaying(true)
+    intentRef.current = true; if (failed && !triedToken && !section.overview_url) void fetchToken(); setPlaying(true)
     v.muted = true
     const jump = () => {
       if (!section.overview_url && v.readyState > 0) v.currentTime = samples[index % samples.length]
-      index += 1
+      index += 1; if (v.paused) void v.play().catch(() => undefined)
     }
     jump()
     void v.play().catch(() => undefined)
     timerRef.current = window.setInterval(jump, 800)
   }
-  async function handleError() {
+  function handleError() { if (triedToken || section.overview_url) return; setFailed(true); if (intentRef.current) void fetchToken() } async function fetchToken() {
     if (triedToken || section.overview_url) return
     setTriedToken(true)
     try {
-      setToken(await requestDriveAccessToken())
+      setToken(await driveTokenOnce())
     } catch {
       setToken(null)
     }
