@@ -400,3 +400,97 @@ function reviewKeyDown(e: ReviewKeyEvent, sections: Section[], fail: (s: Section
   buttons[nextIndex].focus()
   buttons[nextIndex].scrollIntoView({ block: "nearest" })
 }
+
+function OverviewPreview({ section, onTogglePreview }: { section: Section; onTogglePreview: () => void }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const holdRef = useRef<number | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const [triedToken, setTriedToken] = useState(false)
+  const start = num(section.start_s)
+  const end = num(section.end_s)
+  const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
+  const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&access_token=" + token : null
+  const src = section.overview_url ?? authedUrl ?? directUrl
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearInterval(timerRef.current)
+      if (holdRef.current !== null) window.clearTimeout(holdRef.current)
+    }
+  }, [])
+  function stop() {
+    if (timerRef.current !== null) window.clearInterval(timerRef.current)
+    timerRef.current = null
+    if (holdRef.current !== null) window.clearTimeout(holdRef.current)
+    holdRef.current = null
+    setPlaying(false)
+    const v = videoRef.current
+    if (v) {
+      v.pause()
+      if (v.readyState > 0) v.currentTime = Math.min(start + 0.5, Math.max(start, end - 0.5))
+    }
+  }
+  function playMontage() {
+    const v = videoRef.current
+    if (!v || timerRef.current !== null) return
+    const samples = overviewSamples(section)
+    let index = 0
+    setPlaying(true)
+    v.muted = true
+    const jump = () => {
+      if (!section.overview_url && v.readyState > 0) v.currentTime = samples[index % samples.length]
+      index += 1
+    }
+    jump()
+    void v.play().catch(() => undefined)
+    timerRef.current = window.setInterval(jump, 800)
+  }
+  async function handleError() {
+    if (triedToken || section.overview_url) return
+    setTriedToken(true)
+    try {
+      setToken(await requestDriveAccessToken())
+    } catch {
+      setToken(null)
+    }
+  }
+  function handleEnter(e: { pointerType: string }) {
+    if (e.pointerType === "mouse") playMontage()
+  }
+  function handleDown(e: { pointerType: string }) {
+    if (e.pointerType === "touch") holdRef.current = window.setTimeout(playMontage, 250)
+  }
+  function handleUp(e: { pointerType: string }) {
+    if (e.pointerType !== "touch") stop()
+  }
+  return (
+    <div
+      style={{ position: "relative", width: "100%", cursor: "pointer", borderRadius: 10, overflow: "hidden", background: "#000", border: "1px solid rgba(127,127,127,.35)" }}
+      onPointerEnter={handleEnter}
+      onPointerLeave={stop}
+      onPointerDown={handleDown}
+      onPointerUp={handleUp}
+      onPointerCancel={stop}
+      onClick={onTogglePreview}
+      title="Hover or press and hold for the overview; click for the full segment"
+      aria-label="Section overview preview">
+    <video
+    ref={videoRef}
+  src={src}
+  muted
+  playsInline
+  preload="metadata"
+  onLoadedMetadata={(e) => {
+    const v = e.currentTarget
+    v.currentTime = Math.min(start + 0.5, Math.max(start, end - 0.5))
+  }}
+  onError={() => void handleError()}
+style={{ display: "block", width: "100%", aspectRatio: "9 / 16", objectFit: "cover" }}
+/>
+<div style={{ position: "absolute", right: 6, bottom: 6, padding: "2px 6px", fontSize: 11, color: "#fff", background: "rgba(0,0,0,.75)", borderRadius: 6 }}>
+{playing ? "Playing" : clock(end - start)}
+</div>
+</div>
+  )
+  }
