@@ -38,9 +38,9 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     if (!fixBatch || fixUrl) return;
     let live = true;
     const check = async () => {
-      const path = `${fixBatch}/${template}.mp4`;
-      const { data } = await supabase!.storage.from("archive-previews").list(fixBatch);
-      if (live && data?.some((f) => f.name === `${template}.mp4`)) setFixUrl(supabase!.storage.from("archive-previews").getPublicUrl(path).data.publicUrl);
+      const path = `archive-previews/${fixBatch}/${template}.mp4`;
+      const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${fixBatch}`);
+      if (live && data?.some((f) => f.name === `${template}.mp4`)) setFixUrl(supabase!.storage.from("dtm-socialmedia-video-public").getPublicUrl(path).data.publicUrl);
       const { data: fb } = await supabase!.from("reel_feedback").select("fix_status,fix_summary").eq("batch_id", batch).eq("template", template).maybeSingle();
       if (live && fb) { setFixStatus(fb.fix_status); setFixSummary(fb.fix_summary); }
     };
