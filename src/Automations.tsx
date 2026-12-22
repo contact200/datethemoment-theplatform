@@ -3,7 +3,7 @@ import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 import { dispatchToEngine } from "./lib/engine";
-import { PREVIEW_SLUGS, TEMPLATES } from "./ArchiveDriveCreate";
+import { PREVIEW_SLUGS, TEMPLATES, listPreviewSlugs } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
 type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
@@ -109,9 +109,9 @@ export default function Automations() {
     (async () => {
       const next: Record<string, string[]> = {};
       for (const run of runs) {
-        const slugs = run.template === "all_versions" ? PREVIEW_SLUGS : [run.template];
-        const found: string[] = [];
-        for (const slug of slugs) { try { const r = await fetch(PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4", { method: "HEAD" }); if (r.ok) found.push(slug); } catch { /* still rendering */ } }
+        const slugs = [...new Set([...PREVIEW_SLUGS, "hype", "auto", run.template.split(":")[0].toLowerCase()])];
+        const found: string[] = await listPreviewSlugs(run.batch_id);
+        for (const slug of slugs) { try { const r = await fetch(PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4", { method: "HEAD" }); if (r.ok && !found.includes(slug)) found.push(slug); } catch { /* still rendering */ } }
         next[run.batch_id] = found;
       }
       if (live) setReady(next);

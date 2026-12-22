@@ -15,6 +15,9 @@ export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","H
 type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
 export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
+// List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
+export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
+
 const VARIATION_COUNTS: readonly number[] = [1, 3, 5];
 function expectedFor(template: string, count: number): string[] {
   if (template === "all_versions") return [...PREVIEW_SLUGS];
@@ -112,17 +115,17 @@ let pollBatch = ""
 async function checkPreviews(batch: string) {
   const base = import.meta.env.VITE_SUPABASE_URL as string | undefined
   if (!base) return
-  const found: string[] = []
+  const found: string[] = await listPreviewSlugs(batch)
     const slugs = [...new Set([...PREVIEW_SLUGS, ...state.expected])]; await Promise.all(slugs.map(async (slug) => {
     try {
       const r = await fetch(`${base}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`, { method: "HEAD" })
-      if (r.ok) found.push(slug)
+      if (r.ok && !found.includes(slug)) found.push(slug)
     } catch { /* not ready */ }
   }))
   if (state.batch !== batch) return
-  const wanted = state.expected.length ? state.expected : PREVIEW_SLUGS; const ready = wanted.filter((s) => found.includes(s))
+  const wanted = state.expected.length ? state.expected : PREVIEW_SLUGS; const ready = [...new Set([...wanted.filter((s) => found.includes(s)), ...found])]
   if (ready.join() === state.ready.join()) return
-  setState(ready.length === wanted.length
+  setState(wanted.every((s) => found.includes(s))
     ? { ready, status: "Every version is ready below." }
     : { ready })
 }
@@ -267,7 +270,7 @@ export default function ArchiveDriveCreate() {
       {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet, so Create is blocked for: {unindexed.join(", ")}. The renderer only uses indexed Archive sections; files elsewhere in Drive will work here once they are indexed.</p>}
       {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
-          {(expected.length ? expected : PREVIEW_SLUGS).map((slug) => { const label = slugLabel(slug);
+          {[...new Set([...(expected.length ? expected : PREVIEW_SLUGS), ...ready])].map((slug) => { const label = slugLabel(slug);
             const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`
             return (
               <div key={slug}>
