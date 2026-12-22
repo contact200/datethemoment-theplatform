@@ -55,7 +55,7 @@ export default function Automations() {
       setRuns((prev) => prev.filter((r) => r.id !== run.id));
       setReady((prev) => { const next = { ...prev }; delete next[run.batch_id]; return next; });
     } catch (e) {
-      setStatus("Delete failed: " + (e instanceof Error ? e.message : String(e)));
+      setStatus("Delete failed: " + ((e as { message?: string })?.message ?? String(e)));
     } finally { setDeleting(null); }
   }
   async function save(patch: Partial<Automation>, message = "Saved.") {
