@@ -6,7 +6,7 @@ import { dispatchToEngine } from "./lib/engine";
 import { PREVIEW_SLUGS, TEMPLATES } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
-type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
+type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
 type Run = { id: string; batch_id: string; template: string; status: string; source: string; created_at: string; detail: string | null };
 const PREVIEW_BASE = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/";
 export default function Automations() {
@@ -18,6 +18,8 @@ export default function Automations() {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customVal, setCustomVal] = useState("30");
 
   const loadRuns = useCallback(async () => {
     const { data } = await supabase!.from("reel_automation_runs").select("id,batch_id,template,status,source,created_at,detail").order("created_at", { ascending: false }).limit(12);
@@ -25,11 +27,11 @@ export default function Automations() {
   }, []);
   useEffect(() => {
     (async () => {
-      const { data, error } = await supabase!.from("reel_automations").select("id,enabled,template,cadence_hours,footage,last_run_at,last_batch_id").maybeSingle();
+      const { data, error } = await supabase!.from("reel_automations").select("id,enabled,template,cadence_hours,cadence_minutes,next_run_at,footage,last_run_at,last_batch_id").maybeSingle();
       if (error) { setStatus("Automations unavailable: " + error.message); return; }
       if (data) { setAuto(data as Automation); setStatus(""); }
       else {
-        const ins = await supabase!.from("reel_automations").insert({}).select("id,enabled,template,cadence_hours,footage,last_run_at,last_batch_id").single();
+        const ins = await supabase!.from("reel_automations").insert({}).select("id,enabled,template,cadence_hours,cadence_minutes,next_run_at,footage,last_run_at,last_batch_id").single();
         if (ins.error) { setStatus("Automations unavailable: " + ins.error.message); return; }
         setAuto(ins.data as Automation); setStatus("");
       }
@@ -58,10 +60,12 @@ export default function Automations() {
       setStatus("Delete failed: " + ((e as { message?: string })?.message ?? String(e)));
     } finally { setDeleting(null); }
   }
+  const cadenceMins = auto ? (auto.cadence_minutes ?? auto.cadence_hours * 60) : 1440;
+  function saveCadence(mins: number) { const m = Math.min(10080, Math.max(5, Math.round(mins) || 60)); setCustomOpen(false); void save({ cadence_minutes: m, cadence_hours: Math.max(1, Math.ceil(m / 60)), next_run_at: new Date(Date.now() + m * 60000).toISOString() }, m === 60 ? "Hourly. Next run in about an hour." : "Timer set. Next run in about " + m + " minutes."); }
   async function save(patch: Partial<Automation>, message = "Saved.") {
     if (!auto) return;
     const next = { ...auto, ...patch }; setAuto(next); setBusy(true);
-    const { error } = await supabase!.from("reel_automations").update({ enabled: next.enabled, template: next.template, cadence_hours: next.cadence_hours, footage: next.footage, updated_at: new Date().toISOString() }).eq("id", auto.id);
+    const { error } = await supabase!.from("reel_automations").update({ enabled: next.enabled, template: next.template, cadence_hours: next.cadence_hours, cadence_minutes: next.cadence_minutes ?? next.cadence_hours * 60, next_run_at: next.next_run_at ?? null, footage: next.footage, updated_at: new Date().toISOString() }).eq("id", auto.id);
     setBusy(false); setStatus(error ? "Could not save: " + error.message : message);
     if (error) setAuto(auto);
   }
@@ -128,12 +132,12 @@ export default function Automations() {
       {auto.footage.length > 0 && <details style={{ margin: "4px 0 8px" }}><summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{auto.footage.length} file{auto.footage.length === 1 ? "" : "s"} chosen — tap to show</summary><ul style={{ maxHeight: 320, overflow: "auto", margin: "8px 0", paddingRight: 4 }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul></details>}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
         <label>Template <select aria-label="Automation template" value={auto.template} onChange={(e) => save({ template: e.target.value })} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>Cadence <select aria-label="Automation cadence" value={auto.cadence_hours} onChange={(e) => save({ cadence_hours: Number(e.target.value) })} className="btn"><option value={24}>Daily</option><option value={48}>Every 2 days</option><option value={168}>Weekly</option></select></label>
+        <label>Cadence <select aria-label="Automation cadence" value={customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins) ? "custom" : cadenceMins} onChange={(e) => { if (e.target.value === "custom") { setCustomVal(String([60, 1440, 2880, 10080].includes(cadenceMins) ? 30 : cadenceMins)); setCustomOpen(true); } else saveCadence(Number(e.target.value)); }} className="btn"><option value={60}>Hourly</option><option value={1440}>Daily</option><option value={2880}>Every 2 days</option><option value={10080}>Weekly</option><option value="custom">Every N minutes…</option></select></label>{(customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins)) && <span> Every <input aria-label="Minutes between generations" type="number" min={5} max={1440} step={5} value={customOpen ? customVal : cadenceMins} onChange={(e) => { setCustomOpen(true); setCustomVal(e.target.value); }} style={{ width: 72 }} /> minutes <button type="button" className="btn" disabled={busy} onClick={() => saveCadence(Math.min(1440, Math.max(5, Number(customOpen ? customVal : cadenceMins) || 30)))}>Set timer</button></span>}
         {auto.enabled
           ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Automation paused. Scheduled generations stop until you press Start.")} disabled={busy}>Pause</button>
-          : <button type="button" onClick={() => save({ enabled: true }, "Automation started. Make checks daily and generates when your cadence is due.")} disabled={!canRun} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "14px 28px", fontWeight: 800, cursor: canRun ? "pointer" : "not-allowed", opacity: canRun ? 1 : 0.45 }}>Start</button>}
+          : <button type="button" onClick={() => save({ enabled: true, next_run_at: new Date(Date.now() + cadenceMins * 60000).toISOString() }, "Automation started. The timer checks every few minutes and generates when your cadence is due.")} disabled={!canRun} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "14px 28px", fontWeight: 800, cursor: canRun ? "pointer" : "not-allowed", opacity: canRun ? 1 : 0.45 }}>Start</button>}
         <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
-        <span>{auto.enabled ? "Running on your cadence." : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
+        <span>{auto.enabled ? "Running on your cadence." + (auto.next_run_at ? " Next run " + new Date(auto.next_run_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "." : "") : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
       </div>
       {status && <p role="status">{status}</p>}
       <h3>Generations</h3>
