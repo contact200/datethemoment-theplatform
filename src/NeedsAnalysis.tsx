@@ -277,27 +277,8 @@ export default function NeedsAnalysis() {
         </div>
         {open.has(g.fileId) && <div style={{ borderTop: "1px solid rgba(127,127,127,.25)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14, padding: 16 }}>
           {g.secs.map(s => {
-            const leg = s.source_index_id != null ? legacy[s.source_index_id] : undefined
-            const cs = chips(s)
             return <div key={s.id} style={{ display: "contents" }}>
-              <div style={{ minWidth: 150 }}>
-                <div style={{ fontWeight: 800 }}>{clock(s.start_s)} – {clock(s.end_s)}</div>
-                <div style={{ opacity: .7, fontSize: 13 }}>{round1(s.duration_s)}s · {s.kind}{s.section_index != null ? ` · #${s.section_index}` : ""}</div>
-              </div>
-              <div style={{ flex: 1, minWidth: 220 }}>
-                {cs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cs.map(c => <span key={c} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 999, padding: "2px 9px", fontSize: 12.5 }}>{c}</span>)}</div>}
-                {leg && leg.labels.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>{leg.labels.map(l => <span key={l} style={{ border: "1px dashed rgba(127,127,127,.5)", borderRadius: 999, padding: "2px 9px", fontSize: 12.5 }}>{l}</span>)}</div>}
-                {leg && leg.transcript && <div style={{ opacity: .75, fontSize: 13, marginTop: 6, fontStyle: "italic" }}>“{leg.transcript.length > 220 ? `${leg.transcript.slice(0, 220)}…` : leg.transcript}”</div>}
-                                    <div style={{ opacity: .5, fontSize: 12, marginTop: 4 }}>{s.measurement_source}</div>
-                    {previewId === s.id && <SectionPreview section={s} />}
-              </div>
                                 <VerdictControls section={s} busy={saving.has(s.id)} previewId={previewId} onTogglePreview={() => setPreviewId(previewId === s.id ? null : s.id)} onFail={() => void applyVerdict([s], 0)} onPass={() => void passSection(s, { setSections, setSaving, setSaveError })} />{previewId === s.id && <div style={{ gridColumn: "1 / -1" }}><SectionPreview section={s} /></div>}
-                  <select aria-label="Set code" defaultValue="" disabled={saving.has(s.id)}
-                onChange={e => { const v = Number(e.target.value); if (!Number.isNaN(v)) void applyVerdict([s], v) }}
-                style={{ background: "transparent", color: "inherit", border: "1px solid rgba(127,127,127,.45)", borderRadius: 10, padding: "8px 10px", font: "inherit", maxWidth: 230 }}>
-                <option value="" disabled>Set code…</option>
-                {codes.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}{c.code === 0 ? " (exclude)" : ""}</option>)}
-              </select>
             </div>
           })}
         </div>}
