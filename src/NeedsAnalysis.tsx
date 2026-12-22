@@ -261,7 +261,7 @@ function focusNextVerdict(removedId: string) {
     next.scrollIntoView({ block: "nearest" })
   }, 60)
 }
-async function dispatchReanalysis(section: Section): Promise<void> {
+async function dispatchReanalysis(section: Section): Promise<void> { if (!supabase) throw new Error("Archive data is not configured.")
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error("You are not signed in, so the re-analysis could not be dispatched.")
@@ -280,7 +280,7 @@ async function dispatchReanalysis(section: Section): Promise<void> {
   }
   throw new Error(detail || ("Re-analysis dispatch failed (HTTP " + res.status + ")."))
 }
-async function passSection(section: Section, ctx: PassContext): Promise<void> {
+async function passSection(section: Section, ctx: PassContext): Promise<void> { if (!supabase) { ctx.setSaveError("Archive data is not configured."); return }
   ctx.setSaveError("")
   ctx.setSaving(prev => new Set(prev).add(section.id))
   try {
