@@ -28,42 +28,12 @@ type Section = {
   confidence: number | string | null
   measurement_source: string; passed_for_reanalysis: boolean | null; reanalysis_status: string | null; reanalysis_dispatched_at: string | null; passed_at: string | null; overview_url: string | null
 }
-type CodeKey = { code: number; name: string }
-type Legacy = { labels: string[]; transcript: string; segmentType: string }
-
-const FALLBACK_CODES: CodeKey[] = [
-  { code: 0, name: "Reject" }, { code: 1, name: "Standalone video" }, { code: 2, name: "B-roll only" },
-  { code: 3, name: "Audio only" }, { code: 4, name: "Conversation" }, { code: 5, name: "Speech fragment" },
-  { code: 6, name: "Ambient natural sound" }, { code: 7, name: "Action / highlight" }, { code: 8, name: "Establishing" },
-  { code: 9, name: "Detail / close-up" }, { code: 10, name: "Transition / movement" }, { code: 11, name: "Photo / still" },
-  { code: 12, name: "Text / screen" }, { code: 13, name: "Performance / music" }, { code: 14, name: "Reaction" },
-]
 const COLUMNS = "id,drive_file_id,source_index_id,section_index,start_s,end_s,duration_s,kind,speech_pct,word_count,speaker_count,loudness_lufs,silence_pct,black_pct,blur_score,sharpness_score,motion_score,face_count,people_count,orientation,width,height,confidence,measurement_source,passed_for_reanalysis,reanalysis_status,reanalysis_dispatched_at,passed_at,overview_url"
 const BASE_KEY = "dtm-needs-analysis-total"
 const PAGE = 1000
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0))
 const clock = (v: unknown) => { const s = Math.max(0, Math.round(num(v))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` }
-const round1 = (v: unknown) => Math.round(num(v) * 10) / 10
-
-function chips(s: Section): string[] {
-  const out: string[] = []
-  if (s.speech_pct != null) out.push(`${round1(s.speech_pct)}% speech`)
-  if (s.word_count != null) out.push(`${s.word_count} words`)
-  if (s.speaker_count != null) out.push(`${s.speaker_count} speakers`)
-  if (s.loudness_lufs != null) out.push(`${round1(s.loudness_lufs)} LUFS`)
-  if (s.silence_pct != null) out.push(`${round1(s.silence_pct)}% silence`)
-  if (s.black_pct != null) out.push(`${round1(s.black_pct)}% black`)
-  if (s.motion_score != null) out.push(`motion ${round1(s.motion_score)}`)
-  if (s.sharpness_score != null) out.push(`sharp ${round1(s.sharpness_score)}`)
-  if (s.blur_score != null) out.push(`blur ${round1(s.blur_score)}`)
-  if (s.face_count != null) out.push(`${s.face_count} faces`)
-  if (s.people_count != null) out.push(`${s.people_count} people`)
-  if (s.width && s.height) out.push(`${s.width}×${s.height}${s.orientation ? ` ${s.orientation}` : ""}`)
-  else if (s.orientation) out.push(s.orientation)
-  if (s.confidence != null) out.push(`${Math.round(num(s.confidence) <= 1 ? num(s.confidence) * 100 : num(s.confidence))}% conf`)
-  return out
-}
 
 function SectionPreview({ section, fileName }: { section: Section; fileName?: string }) {
   const start = num(section.start_s) ?? 0
@@ -166,7 +136,6 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
 
 export default function NeedsAnalysis() {
   const [sections, setSections] = useState<Section[]>([])
-  const [codes, setCodes] = useState<CodeKey[]>(FALLBACK_CODES)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -174,15 +143,11 @@ export default function NeedsAnalysis() {
   const [saveError, setSaveError] = useState("")
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState<Set<string>>(new Set())
-  const [legacy, setLegacy] = useState<Record<number, Legacy>>({})
-  const [legacyBlocked, setLegacyBlocked] = useState(false)
 
   useEffect(() => {
     let live = true
     ;(async () => {
       if (!configured || !supabase) { setError("Archive data is not configured."); setLoading(false); return }
-      const keyRes = await supabase.from("archive_code_key").select("code,name").lte("code", 14).order("code")
-      if (live && !keyRes.error && keyRes.data?.length) setCodes(keyRes.data as CodeKey[])
       const rows: Section[] = []
       for (let from = 0; ; from += PAGE) {
         const { data, error: qError } = await supabase.from("archive_sections").select(COLUMNS)
@@ -216,24 +181,9 @@ export default function NeedsAnalysis() {
   const reviewed = total - sections.length
   const pct = total ? Math.min(100, Math.round((reviewed / total) * 100)) : 0
 
-  async function loadLegacy(secs: Section[]) {
-    if (legacyBlocked || !supabase) return
-    const ids = secs.map(s => s.source_index_id).filter((x): x is number => x != null && legacy[x] === undefined)
-    if (!ids.length) return
-    const { data, error: qError } = await supabase.from("content_drive_index")
-      .select("id,labels,transcript_excerpt,segment_type").in("id", ids)
-    if (qError) { setLegacyBlocked(true); return }
-    const next: Record<number, Legacy> = {}
-    for (const r of (data ?? []) as { id: number; labels: unknown; transcript_excerpt: string | null; segment_type: string | null }[]) {
-      const labels = Array.isArray(r.labels) ? r.labels.filter((x): x is string => typeof x === "string") : []
-      next[r.id] = { labels, transcript: (r.transcript_excerpt ?? "").trim(), segmentType: r.segment_type ?? "" }
-    }
-    setLegacy(prev => ({ ...prev, ...next }))
-  }
 
-  function toggleGroup(fileId: string, secs: Section[]) {
+  function toggleGroup(fileId: string) {
     setOpen(prev => { const n = new Set(prev); if (n.has(fileId)) n.delete(fileId); else n.add(fileId); return n })
-    void loadLegacy(secs)
   }
 
   async function applyVerdict(targets: Section[], code: number) {
@@ -265,7 +215,7 @@ export default function NeedsAnalysis() {
       {sections.length === 0 && <p>All caught up — nothing waiting on analysis.</p>}
       {groups.map(g => <div key={g.fileId} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, marginBottom: 12, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: "wrap" }}>
-          <button onClick={() => toggleGroup(g.fileId, g.secs)} style={{ background: "none", border: "none", color: "inherit", font: "inherit", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "left" }}>
+          <button onClick={() => toggleGroup(g.fileId)} style={{ background: "none", border: "none", color: "inherit", font: "inherit", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "left" }}>
             {open.has(g.fileId) ? "▾" : "▸"} <span title={g.fileId}>{g.fileId.length > 26 ? `${g.fileId.slice(0, 14)}…${g.fileId.slice(-8)}` : g.fileId}</span>
           </button>
           <span style={{ opacity: .7 }}>{g.secs.length} sections · {clock(g.seconds)}</span>
