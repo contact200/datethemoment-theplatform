@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ensureIndexed, failedNotice } from "./lib/autoIndex";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
@@ -92,12 +93,17 @@ export default function Automations() {
   async function startAutomation() { await save({ enabled: true, next_run_at: null }, "Automation started. Firing the first render now - the timer starts when it finishes."); await runNow(); }
   async function runNow() {
     if (!auto || !auto.footage.length || busy) return;
-    setBusy(true); setStatus("Sending one generation from your saved pool...");
+      setBusy(true); setStatus("Checking indexing…");
+      const ensured = await ensureIndexed(auto.footage, setStatus);
+      if (!ensured.indexed.length) { setStatus(failedNotice(ensured.failed) || "Nothing could be indexed."); setBusy(false); return; }
+      const okIds = new Set(ensured.indexed.map((f) => f.id));
+      const okFootage = auto.footage.filter((f: any) => okIds.has(f.id));
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Sending one generation from your saved pool...");
     const batch = "autorun-" + auto.id + "-" + Date.now();
     try {
-      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, automation_id: auto.id, cadence_minutes: cadenceMins, source: "manual", drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true, variations: 1 });
+      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, automation_id: auto.id, cadence_minutes: cadenceMins, source: "manual", drive_items_b64: encodeDriveItemsB64(okFootage), auto_render: true, variations: 1 });
       if (!res.ok) throw new Error("Run failed (" + res.status + ")" + (res.error ? ": " + res.error : "") + ". Nothing was rendered.");
-      setStatus("Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
       setTimeout(loadRuns, 15000);
     } catch (e) { setStatus(e instanceof Error ? e.message : "Run failed."); }
     setBusy(false);
@@ -122,7 +128,7 @@ export default function Automations() {
   }, [runs]);
   if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><p role="status">{status}</p></div>;
   const indexedCount = auto.footage.length - unindexed.length;
-  const canRun = auto.footage.length > 0 && indexedCount > 0 && !busy;
+  const canRun = auto.footage.length > 0 && !busy;
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
       <h2>Automations</h2>
