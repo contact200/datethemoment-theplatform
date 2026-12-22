@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
 import UploadCreate from "./UploadCreate";
 
@@ -12,6 +12,8 @@ import { recordRenderBatch } from "./lib/renderAgain";
 
 export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
+type LibraryStyle = { id: string; name: string; description?: string }
+const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
 export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
 const VARIATION_COUNTS: readonly number[] = [1, 3, 5];
 function expectedFor(template: string, count: number): string[] {
@@ -21,8 +23,9 @@ function expectedFor(template: string, count: number): string[] {
 function isExpectedSlug(slug: unknown): slug is string {
   if (typeof slug !== "string") return false;
   if (TEMPLATES.some(([v]) => v === slug)) return true;
+  if (slug !== "all_versions" && TEMPLATE_SLUG_RE.test(slug)) return true;
   const m = slug.match(/^(.+)-v([1-5])$/);
-  return !!m && m[1] !== "all_versions" && TEMPLATES.some(([v]) => v === m[1]);
+  return !!m && m[1] !== "all_versions" && (TEMPLATES.some(([v]) => v === m[1]) || TEMPLATE_SLUG_RE.test(m[1]));
 }
 function slugLabel(slug: string): string {
   const m = slug.match(/^(.+)-v([1-5])$/);
@@ -68,7 +71,7 @@ function loadState(): CreateState {
         expected: Array.isArray(p.expected) ? p.expected.filter(isExpectedSlug) : [],
       variations: p.variations !== undefined && VARIATION_COUNTS.includes(p.variations) ? p.variations : 1,
         unindexed: Array.isArray(p.unindexed) ? p.unindexed.filter((x): x is string => typeof x === "string") : [],
-        template: TEMPLATES.some(([v]) => v === p.template) ? String(p.template) : "auto",
+        template: TEMPLATES.some(([v]) => v === p.template) || TEMPLATE_SLUG_RE.test(String(p.template || "")) ? String(p.template) : "auto",
         status: typeof p.status === "string" ? p.status : "",
         busy: false,
         dispatchedAt: typeof p.dispatchedAt === "number" ? p.dispatchedAt : null,
@@ -139,6 +142,24 @@ syncPolling()
 
 export default function ArchiveDriveCreate() {
   const { files, batch, ready, expected, unindexed, template, status, busy } = useSyncExternalStore(subscribe, () => state, () => state)
+  const [libraryStyles, setLibraryStyles] = useState<LibraryStyle[]>([])
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        if (!supabase) return; const { data } = await supabase.auth.getSession()
+        const token = data.session?.access_token
+        if (!token) return
+        const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: `Bearer ${token}` } })
+        if (!r.ok) return
+        const body = await r.json()
+        if (live && Array.isArray(body.styles)) setLibraryStyles(body.styles.filter((x: LibraryStyle) => TEMPLATE_SLUG_RE.test(x.id) && x.name))
+      } catch { /* built-in templates still work */ }
+    })()
+    return () => { live = false }
+  }, [])
+  const allTemplates: readonly (readonly [string, string])[] = [...TEMPLATES, ...libraryStyles.filter((x) => !TEMPLATES.some(([v]) => v === x.id)).map((x): readonly [string, string] => [x.id, `${x.name} (Reverse-engineered)`])]
+
 
   async function choose() {
     try {
@@ -217,7 +238,7 @@ export default function ArchiveDriveCreate() {
         <button type="button" onClick={choose} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "20px 34px", fontSize: 22, fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 24px rgba(20,83,45,.35)" }}>
           Choose from Google Drive
         </button>
-        <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
         <button type="button" onClick={() => create()} disabled={busy || !files.length || unindexed.length > 0} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}

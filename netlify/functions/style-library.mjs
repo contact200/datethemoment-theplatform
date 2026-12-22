@@ -1,0 +1,50 @@
+// Reverse-engineered styles live in the private motion repo
+// (content_engine/library/styles/*.json, saved by the Reverse Engineer
+// pipeline). The browser cannot read that repo, so this function proxies
+// the GitHub contents API server-side, following engine-dispatch.mjs:
+// same Supabase user check, same GitHub token env var.
+const STYLES_DIR = "content_engine/library/styles"
+const REPO = "contact200/datethemoment-motion"
+// Only used if GitHub is unreachable, so existing styles stay pickable;
+// the engine resolves the slug from its own library.
+const FALLBACK = [
+  { id: "fast_cut_travel_retro", name: "Fast Cut Travel Retro" },
+  { id: "skool_ai_promo", name: "Skool AI Promo" },
+]
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "private, max-age=60" } })
+async function verifySupabaseUser(req) {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()
+  const base = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").replace(/\/$/, "")
+  const anon = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
+  if (!token || !base || !anon) return null
+  const r = await fetch(base + "/auth/v1/user", { headers: { apikey: anon, Authorization: "Bearer " + token } })
+  if (!r.ok) return null
+  const user = await r.json().catch(() => null)
+  return user && user.id ? user : null
+}
+const titleCase = (id) => id.split(/[_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
+export default async (req) => {
+  if (req.method !== "GET") return json(405, { error: "GET only" })
+  if (!(await verifySupabaseUser(req))) return json(401, { error: "Sign in required" })
+  const ghToken = process.env.GH_STYLE_LIBRARY_TOKEN || process.env.GH_WORKFLOW_DISPATCH_TOKEN || process.env.GITHUB_TOKEN || ""
+  try {
+    if (!ghToken) throw new Error("no GitHub token configured")
+    const headers = { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json", "User-Agent": "datethemoment-platform" }
+    const listRes = await fetch("https://api.github.com/repos/" + REPO + "/contents/" + STYLES_DIR + "?ref=main", { headers })
+    if (!listRes.ok) throw new Error("GitHub list " + listRes.status)
+    const entries = (await listRes.json()).filter((e) => e.type === "file" && e.name.endsWith(".json"))
+    const styles = (await Promise.all(entries.map(async (e) => {
+      const id = e.name.replace(/\.json$/, "")
+      let name = titleCase(id), description = ""
+      try {
+        const r = await fetch(e.url, { headers: { ...headers, Accept: "application/vnd.github.raw+json" } })
+        if (r.ok) { const s = await r.json(); if (s.kind && s.kind !== "style") return null; name = s.style_name || s.name || name; description = s.summary || s.description || "" }
+      } catch { /* keep filename-derived name */ }
+      return { id, name, description, source: "reverse-engineered" }
+    }))).filter(Boolean)
+    styles.sort((a, b) => a.name.localeCompare(b.name))
+    return json(200, { styles, degraded: false })
+  } catch (err) {
+    return json(200, { styles: FALLBACK.map((s) => ({ ...s, description: "", source: "reverse-engineered" })), degraded: true, detail: String((err && err.message) || err) })
+  }
+}
