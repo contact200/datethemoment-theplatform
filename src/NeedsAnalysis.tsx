@@ -338,7 +338,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   const holdRef = useRef<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [token, setToken] = useState<string | null>(null)
-  const [triedToken, setTriedToken] = useState(false); const [failed, setFailed] = useState(false); const intentRef = useRef(false)
+  const [triedToken, setTriedToken] = useState(false); const [embed, setEmbed] = useState(false); const [failed, setFailed] = useState(false); const intentRef = useRef(false)
   const start = num(section.start_s)
   const end = num(section.end_s)
   const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
@@ -355,7 +355,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
     timerRef.current = null
     if (holdRef.current !== null) window.clearTimeout(holdRef.current)
     holdRef.current = null
-    setPlaying(false)
+    setPlaying(false); setEmbed(false)
     const v = videoRef.current
     if (v) {
       v.pause()
@@ -377,13 +377,13 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
     void v.play().catch(() => undefined)
     timerRef.current = window.setInterval(jump, 800)
   }
-  function handleError() { if (triedToken || section.overview_url) return; setFailed(true); if (intentRef.current) void fetchToken() } async function fetchToken() {
+  function handleError() { if (section.overview_url) return; if (triedToken) { if (intentRef.current) setEmbed(true); return; } setFailed(true); if (intentRef.current) void fetchToken() } async function fetchToken() {
     if (triedToken || section.overview_url) return
-    setTriedToken(true)
+    setTriedToken(true); window.setTimeout(() => { if (intentRef.current && (videoRef.current?.readyState ?? 0) < 2) setEmbed(true) }, 8000)
     try {
       setToken(await driveTokenOnce())
     } catch {
-      setToken(null); setTriedToken(false)
+      setToken(null); setTriedToken(false); if (intentRef.current) setEmbed(true)
     }
   }
   function handleEnter(e: { pointerType: string }) {
@@ -419,7 +419,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   onError={() => void handleError()}
 style={{ display: "block", width: "100%", aspectRatio: "9 / 16", objectFit: "cover" }}
 />
-<div style={{ position: "absolute", right: 6, bottom: 6, padding: "2px 6px", fontSize: 11, color: "#fff", background: "rgba(0,0,0,.75)", borderRadius: 6 }}>
+{embed && playing && <iframe title="Drive overview preview" src={`https://drive.google.com/file/d/${section.drive_file_id}/preview?autoplay=1&mute=1`} allow="autoplay" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none" }} />}<div style={{ position: "absolute", right: 6, bottom: 6, padding: "2px 6px", fontSize: 11, color: "#fff", background: "rgba(0,0,0,.75)", borderRadius: 6 }}>
 {playing ? "Playing" : clock(end - start)}
 </div>
 </div>
