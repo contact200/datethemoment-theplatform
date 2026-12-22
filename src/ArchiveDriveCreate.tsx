@@ -91,7 +91,7 @@ async function checkPreviews(batch: string) {
   const base = import.meta.env.VITE_SUPABASE_URL as string | undefined
   if (!base) return
   const found: string[] = []
-  await Promise.all(PREVIEW_SLUGS.map(async (slug) => {
+    const slugs = [...new Set([...PREVIEW_SLUGS, ...state.expected])]; await Promise.all(slugs.map(async (slug) => {
     try {
       const r = await fetch(`${base}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`, { method: "HEAD" })
       if (r.ok) found.push(slug)
