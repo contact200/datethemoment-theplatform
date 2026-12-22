@@ -16,6 +16,8 @@ export default function Automations() {
   const [unindexed, setUnindexed] = useState<string[]>([]);
   const [status, setStatus] = useState("Loading...");
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
   const loadRuns = useCallback(async () => {
     const { data } = await supabase!.from("reel_automation_runs").select("id,batch_id,template,status,source,created_at,detail").order("created_at", { ascending: false }).limit(12);
     if (data) setRuns(data as Run[]);
@@ -33,6 +35,28 @@ export default function Automations() {
       loadRuns();
     })();
   }, [loadRuns]);
+  async function deleteGeneration(run: Run) {
+    if (!window.confirm("Delete this generation and its previews? This cannot be undone.")) return;
+    setDeleting(run.id); setStatus("");
+    try {
+      const folder = "archive-previews/" + run.batch_id;
+      const bucket = supabase!.storage.from("dtm-socialmedia-video-public");
+      const listed = await bucket.list(folder, { limit: 100 });
+      if (listed.error) throw listed.error;
+      const paths = (listed.data ?? []).filter((f) => f.id).map((f) => folder + "/" + f.name);
+      if (paths.length) {
+        const removed = await bucket.remove(paths);
+        if (removed.error) throw removed.error;
+      }
+      const { data, error } = await supabase!.from("reel_automation_runs").delete().eq("id", run.id).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Generation was not deleted.");
+      setRuns((prev) => prev.filter((r) => r.id !== run.id));
+      setReady((prev) => { const next = { ...prev }; delete next[run.batch_id]; return next; });
+    } catch (e) {
+      setStatus("Delete failed: " + (e instanceof Error ? e.message : String(e)));
+    } finally { setDeleting(null); }
+  }
   async function save(patch: Partial<Automation>, message = "Saved.") {
     if (!auto) return;
     const next = { ...auto, ...patch }; setAuto(next); setBusy(true);
@@ -116,6 +140,7 @@ export default function Automations() {
       {runs.map((run) => (
         <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
           <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {new Date(run.created_at).toLocaleString()} · {run.source} · {run.status}{run.detail ? " · " + run.detail : ""}</p>
+          <button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id} aria-label="Delete generation" style={{ marginBottom: 10 }}>{deleting === run.id ? "Deleting…" : "Delete"}</button>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
             {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
               const url = PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4";
