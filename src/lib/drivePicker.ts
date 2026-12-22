@@ -21,12 +21,12 @@ function loadScript(src: string): Promise<void> {
 // logged, stored, or sent to the backend.
 export async function requestDriveAccessToken(hint?: string): Promise<string> {
   if (!CLIENT_ID) throw new Error("Google Drive picker is not configured.");
-  await loadScript("https://accounts.google.com/gsi/client");
+  if (!(window as unknown as { google?: any }).google?.accounts?.oauth2) await loadScript("https://accounts.google.com/gsi/client");
   const g = window as unknown as { google: any };
   return new Promise<string>((resolve, reject) => {
     const client = g.google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID, scope: "https://www.googleapis.com/auth/drive.readonly", ...(hint ? { hint } : {}),
-      callback: (r: { access_token?: string; error?: string }) => r.access_token ? resolve(r.access_token) : reject(new Error(r.error || "Google sign-in failed")),
+      callback: (r: { access_token?: string; error?: string }) => r.access_token ? resolve(r.access_token) : reject(new Error(r.error || "Google sign-in failed")), error_callback: (e: { type?: string }) => reject(new Error(e.type || "Google sign-in popup was blocked or closed")),
     });
     client.requestAccessToken({ prompt: "" });
   });

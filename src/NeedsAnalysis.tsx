@@ -51,7 +51,7 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
 
   const directUrl = `https://drive.google.com/uc?export=download&confirm=t&id=${section.drive_file_id}`
   const authedUrl = token
-    ? `https://www.googleapis.com/drive/v3/files/${section.drive_file_id}?alt=media&access_token=${token}`
+    ? `https://www.googleapis.com/drive/v3/files/${section.drive_file_id}?alt=media&acknowledgeAbuse=true&access_token=${token}`
     : ""
   const src = authedUrl || directUrl
   const previewUrl = `https://drive.google.com/file/d/${section.drive_file_id}/preview`
@@ -342,8 +342,8 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   const start = num(section.start_s)
   const end = num(section.end_s)
   const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
-  const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&access_token=" + token : null
-  const src = section.overview_url ?? authedUrl ?? directUrl
+  const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&acknowledgeAbuse=true&access_token=" + token : null
+  const src = section.overview_url || authedUrl || directUrl
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearInterval(timerRef.current)
@@ -370,8 +370,8 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
     intentRef.current = true; if (failed && !triedToken && !section.overview_url) void fetchToken(); setPlaying(true)
     v.muted = true
     const jump = () => {
-      if (!section.overview_url && v.readyState > 0) v.currentTime = samples[index % samples.length]
-      index += 1; if (v.paused) void v.play().catch(() => undefined)
+      const el = videoRef.current; if (!el) return; if (!section.overview_url && el.readyState > 0) el.currentTime = samples[index % samples.length]
+      index += 1; if (el.paused) void el.play().catch(() => undefined)
     }
     jump()
     void v.play().catch(() => undefined)
@@ -383,7 +383,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
     try {
       setToken(await driveTokenOnce())
     } catch {
-      setToken(null)
+      setToken(null); setTriedToken(false)
     }
   }
   function handleEnter(e: { pointerType: string }) {
@@ -408,7 +408,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
       aria-label="Section overview preview">
     <video
     ref={videoRef}
-  src={src}
+  key={src} src={src}
   muted
   playsInline
   preload="metadata"
