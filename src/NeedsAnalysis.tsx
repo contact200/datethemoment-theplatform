@@ -26,7 +26,7 @@ type Section = {
   width: number | null
   height: number | null
   confidence: number | string | null
-  measurement_source: string
+  measurement_source: string; passed_for_reanalysis: boolean | null; reanalysis_status: string | null; reanalysis_dispatched_at: string | null; passed_at: string | null; overview_url: string | null
 }
 type CodeKey = { code: number; name: string }
 type Legacy = { labels: string[]; transcript: string; segmentType: string }
@@ -38,7 +38,7 @@ const FALLBACK_CODES: CodeKey[] = [
   { code: 9, name: "Detail / close-up" }, { code: 10, name: "Transition / movement" }, { code: 11, name: "Photo / still" },
   { code: 12, name: "Text / screen" }, { code: 13, name: "Performance / music" }, { code: 14, name: "Reaction" },
 ]
-const COLUMNS = "id,drive_file_id,source_index_id,section_index,start_s,end_s,duration_s,kind,speech_pct,word_count,speaker_count,loudness_lufs,silence_pct,black_pct,blur_score,sharpness_score,motion_score,face_count,people_count,orientation,width,height,confidence,measurement_source"
+const COLUMNS = "id,drive_file_id,source_index_id,section_index,start_s,end_s,duration_s,kind,speech_pct,word_count,speaker_count,loudness_lufs,silence_pct,black_pct,blur_score,sharpness_score,motion_score,face_count,people_count,orientation,width,height,confidence,measurement_source,passed_for_reanalysis,reanalysis_status,reanalysis_dispatched_at,passed_at,overview_url"
 const BASE_KEY = "dtm-needs-analysis-total"
 const PAGE = 1000
 
@@ -186,7 +186,7 @@ export default function NeedsAnalysis() {
       const rows: Section[] = []
       for (let from = 0; ; from += PAGE) {
         const { data, error: qError } = await supabase.from("archive_sections").select(COLUMNS)
-          .eq("code", 15).order("drive_file_id").order("start_s").order("id").range(from, from + PAGE - 1)
+          .eq("code", 15).eq("passed_for_reanalysis", false).gt("duration_s", 1).order("drive_file_id").order("start_s").order("id").range(from, from + PAGE - 1)
         if (qError) { if (live) { setError(qError.message); setLoading(false) } return }
         rows.push(...((data ?? []) as Section[]))
         if (!data || data.length < PAGE) break
@@ -241,7 +241,7 @@ export default function NeedsAnalysis() {
     const ids = targets.map(s => s.id)
     setSaveError("")
     setSaving(prev => new Set([...prev, ...ids]))
-    setSections(prev => prev.filter(s => !ids.includes(s.id)))
+    setSections(prev => prev.filter(s => !ids.includes(s.id))); focusNextVerdict(ids[ids.length - 1])
     const { data, error: uError } = await supabase.from("archive_sections").update({ code }).in("id", ids).select("id")
     setSaving(prev => { const n = new Set(prev); ids.forEach(id => n.delete(id)); return n })
     if (uError || !data || data.length !== ids.length) {
@@ -250,7 +250,7 @@ export default function NeedsAnalysis() {
     }
   }
 
-  return <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 60px" }}>
+  return <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 60px" }} onKeyDown={(e) => reviewKeyDown(e, sections, (s) => void applyVerdict([s], 0), (s) => void passSection(s, { setSections, setSaving, setSaveError }))}>
     <div className="pl-kicker">NEEDS ANALYSIS</div>
     {loading && <p>Loading sections…</p>}
     {error && <p role="alert">Could not load sections: {error}</p>}
@@ -261,7 +261,7 @@ export default function NeedsAnalysis() {
       <div style={{ height: 8, borderRadius: 4, background: "rgba(127,127,127,.25)", overflow: "hidden", marginBottom: 22 }}>
         <div style={{ height: "100%", width: `${pct}%`, background: "#c9f072", transition: "width .3s" }} />
       </div>
-      {saveError && <p role="alert" style={{ marginBottom: 14 }}>{saveError}</p>}
+      {saveError && <p role="alert" style={{ marginBottom: 14 }}>{saveError}</p>}<p style={{ opacity: .65, fontSize: 13, marginBottom: 14 }}>Hover a tile to watch its overview (press and hold on touch) · P pass · F fail · ↑ ↓ move between sections</p>
       {sections.length === 0 && <p>All caught up — nothing waiting on analysis.</p>}
       {groups.map(g => <div key={g.fileId} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, marginBottom: 12, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: "wrap" }}>
@@ -275,11 +275,11 @@ export default function NeedsAnalysis() {
             Reject all
           </button>
         </div>
-        {open.has(g.fileId) && <div style={{ borderTop: "1px solid rgba(127,127,127,.25)" }}>
+        {open.has(g.fileId) && <div style={{ borderTop: "1px solid rgba(127,127,127,.25)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14, padding: 16 }}>
           {g.secs.map(s => {
             const leg = s.source_index_id != null ? legacy[s.source_index_id] : undefined
             const cs = chips(s)
-            return <div key={s.id} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "12px 16px", borderTop: "1px solid rgba(127,127,127,.12)", flexWrap: "wrap" }}>
+            return <div key={s.id} style={{ display: "contents" }}>
               <div style={{ minWidth: 150 }}>
                 <div style={{ fontWeight: 800 }}>{clock(s.start_s)} – {clock(s.end_s)}</div>
                 <div style={{ opacity: .7, fontSize: 13 }}>{round1(s.duration_s)}s · {s.kind}{s.section_index != null ? ` · #${s.section_index}` : ""}</div>
@@ -291,7 +291,7 @@ export default function NeedsAnalysis() {
                                     <div style={{ opacity: .5, fontSize: 12, marginTop: 4 }}>{s.measurement_source}</div>
                     {previewId === s.id && <SectionPreview section={s} />}
               </div>
-                                <button className="pl-btn pl-btn--ghost" onClick={() => setPreviewId(previewId === s.id ? null : s.id)}>{previewId === s.id ? "Hide preview" : "Preview"}</button>
+                                <VerdictControls section={s} busy={saving.has(s.id)} previewId={previewId} onTogglePreview={() => setPreviewId(previewId === s.id ? null : s.id)} onFail={() => void applyVerdict([s], 0)} onPass={() => void passSection(s, { setSections, setSaving, setSaveError })} />{previewId === s.id && <div style={{ gridColumn: "1 / -1" }}><SectionPreview section={s} /></div>}
                   <select aria-label="Set code" defaultValue="" disabled={saving.has(s.id)}
                 onChange={e => { const v = Number(e.target.value); if (!Number.isNaN(v)) void applyVerdict([s], v) }}
                 style={{ background: "transparent", color: "inherit", border: "1px solid rgba(127,127,127,.45)", borderRadius: 10, padding: "8px 10px", font: "inherit", maxWidth: 230 }}>
@@ -313,7 +313,7 @@ export default function NeedsAnalysis() {
 type PassContext = {
   setSections: (update: (prev: Section[]) => Section[]) => void
   setSaving: (update: (prev: Set<string>) => Set<string>) => void
-  setSaveError: (message: string | null) => void
+  setSaveError: (message: string) => void
 }
 function overviewSamples(section: Section): number[] {
   const start = num(section.start_s)
@@ -350,7 +350,7 @@ async function dispatchReanalysis(section: Section): Promise<void> {
   throw new Error(detail || ("Re-analysis dispatch failed (HTTP " + res.status + ")."))
 }
 async function passSection(section: Section, ctx: PassContext): Promise<void> {
-  ctx.setSaveError(null)
+  ctx.setSaveError("")
   ctx.setSaving(prev => new Set(prev).add(section.id))
   try {
     const stamp = await supabase.from("archive_sections").update({ passed_for_reanalysis: true, passed_at: new Date().toISOString(), reanalysis_status: "queued" }).eq("id", section.id)
