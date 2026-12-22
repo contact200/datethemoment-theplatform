@@ -33,15 +33,15 @@ export default async (req) => {
     const listRes = await fetch("https://api.github.com/repos/" + REPO + "/contents/" + STYLES_DIR + "?ref=main", { headers })
     if (!listRes.ok) throw new Error("GitHub list " + listRes.status)
     const entries = (await listRes.json()).filter((e) => e.type === "file" && e.name.endsWith(".json"))
-    const styles = await Promise.all(entries.map(async (e) => {
+    const styles = (await Promise.all(entries.map(async (e) => {
       const id = e.name.replace(/\.json$/, "")
       let name = titleCase(id), description = ""
       try {
         const r = await fetch(e.url, { headers: { ...headers, Accept: "application/vnd.github.raw+json" } })
-        if (r.ok) { const s = await r.json(); name = s.style_name || s.name || name; description = s.description || "" }
+        if (r.ok) { const s = await r.json(); if (s.kind && s.kind !== "style") return null; name = s.style_name || s.name || name; description = s.summary || s.description || "" }
       } catch { /* keep filename-derived name */ }
       return { id, name, description, source: "reverse-engineered" }
-    }))
+    }))).filter(Boolean)
     styles.sort((a, b) => a.name.localeCompare(b.name))
     return json(200, { styles, degraded: false })
   } catch (err) {
