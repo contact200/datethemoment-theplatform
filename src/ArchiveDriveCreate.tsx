@@ -16,7 +16,7 @@ type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
 export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
 // List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
-export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
+export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
 
 const VARIATION_COUNTS: readonly number[] = [1, 3, 5];
 function expectedFor(template: string, count: number): string[] {
@@ -150,7 +150,7 @@ export default function ArchiveDriveCreate() {
     let live = true
     ;(async () => {
       try {
-        if (!supabase) return; const { data } = await supabase.auth.getSession()
+        if (!supabase) return; const { data } = await supabase!.auth.getSession()
         const token = data.session?.access_token
         if (!token) return
         const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: `Bearer ${token}` } })
