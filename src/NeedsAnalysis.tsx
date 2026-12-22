@@ -305,3 +305,98 @@ export default function NeedsAnalysis() {
     </>}
   </section>
 }
+
+// Fast review: Pass sends a section back through real numbered-archive analysis.
+// A passed section must never return to Needs Analysis (code 15): it is stamped
+// passed_for_reanalysis before dispatch, excluded from the queue query, force-
+// classified by the analyzer, and backstopped by a database trigger.
+type PassContext = {
+  setSections: (update: (prev: Section[]) => Section[]) => void
+  setSaving: (update: (prev: Set<string>) => Set<string>) => void
+  setSaveError: (message: string | null) => void
+}
+function overviewSamples(section: Section): number[] {
+  const start = num(section.start_s)
+  const end = num(section.end_s)
+  const span = Math.max(0, end - start)
+  return [0.05, 0.24, 0.43, 0.62, 0.81, 0.96].map(f => start + span * f)
+}
+function focusNextVerdict(removedId: string) {
+  window.setTimeout(() => {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-pass-btn]"))
+    const next = buttons.find(b => b.dataset.sectionId !== removedId) ?? buttons[0]
+    if (!next) return
+    next.focus()
+    next.scrollIntoView({ block: "nearest" })
+  }, 60)
+}
+async function dispatchReanalysis(section: Section): Promise<void> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error("You are not signed in, so the re-analysis could not be dispatched.")
+  const res = await fetch("/.netlify/functions/reanalysis-dispatch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ section_id: section.id, drive_file_id: section.drive_file_id, start_s: num(section.start_s), end_s: num(section.end_s) }),
+  })
+  if (res.ok) return
+  let detail = ""
+  try {
+    const payload = await res.json()
+    detail = typeof payload?.error === "string" ? payload.error : ""
+  } catch {
+    detail = ""
+  }
+  throw new Error(detail || ("Re-analysis dispatch failed (HTTP " + res.status + ")."))
+}
+async function passSection(section: Section, ctx: PassContext): Promise<void> {
+  ctx.setSaveError(null)
+  ctx.setSaving(prev => new Set(prev).add(section.id))
+  try {
+    const stamp = await supabase.from("archive_sections").update({ passed_for_reanalysis: true, passed_at: new Date().toISOString(), reanalysis_status: "queued" }).eq("id", section.id)
+    if (stamp.error) throw new Error(stamp.error.message)
+    ctx.setSections(prev => prev.filter(s => s.id !== section.id))
+    focusNextVerdict(section.id)
+    try {
+      await dispatchReanalysis(section)
+      await supabase.from("archive_sections").update({ reanalysis_status: "dispatched", reanalysis_dispatched_at: new Date().toISOString() }).eq("id", section.id)
+    } catch (dispatchError) {
+      await supabase.from("archive_sections").update({ passed_for_reanalysis: false, passed_at: null, reanalysis_status: "failed" }).eq("id", section.id)
+      ctx.setSections(prev => [section, ...prev])
+      const message = dispatchError instanceof Error ? dispatchError.message : "Re-analysis dispatch failed."
+      ctx.setSaveError(message + " The section is back in the queue.")
+    }
+  } catch (error) {
+    ctx.setSaveError(error instanceof Error ? error.message : "Could not pass this section.")
+  } finally {
+    ctx.setSaving(prev => new Set(Array.from(prev).filter(id => id !== section.id)))
+  }
+}
+type ReviewKeyEvent = { key: string; target: EventTarget | null; preventDefault: () => void }
+function reviewKeyDown(e: ReviewKeyEvent, sections: Section[], fail: (s: Section) => void, pass: (s: Section) => void) {
+  const target = e.target as HTMLElement | null
+  if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return
+  const focusedId = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.sectionId : undefined
+  const current = sections.find(s => s.id === focusedId) ?? sections[0]
+  if (e.key === "p" || e.key === "P") {
+    if (!current) return
+    e.preventDefault()
+    pass(current)
+    return
+  }
+  if (e.key === "f" || e.key === "F") {
+    if (!current) return
+    e.preventDefault()
+    fail(current)
+    return
+  }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-pass-btn]"))
+  if (buttons.length === 0) return
+  e.preventDefault()
+  const index = buttons.findIndex(b => b === document.activeElement)
+  const delta = e.key === "ArrowDown" ? 1 : -1
+  const nextIndex = index < 0 ? 0 : Math.min(buttons.length - 1, Math.max(0, index + delta))
+  buttons[nextIndex].focus()
+  buttons[nextIndex].scrollIntoView({ block: "nearest" })
+}
