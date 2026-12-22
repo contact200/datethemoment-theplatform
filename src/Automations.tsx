@@ -127,7 +127,6 @@ export default function Automations() {
     return () => { live = false; };
   }, [runs]);
   if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><p role="status">{status}</p></div>;
-  const indexedCount = auto.footage.length - unindexed.length;
   const canRun = auto.footage.length > 0 && !busy;
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
