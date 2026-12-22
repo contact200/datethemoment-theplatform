@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
-import { dispatchToEngine } from "./lib/engine";
+
 import { PREVIEW_SLUGS, TEMPLATES, listPreviewSlugs } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
@@ -139,7 +139,7 @@ export default function Automations() {
         <label>Cadence <select aria-label="Automation cadence" value={customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins) ? "custom" : cadenceMins} onChange={(e) => { if (e.target.value === "custom") { setCustomVal(String([60, 1440, 2880, 10080].includes(cadenceMins) ? 30 : cadenceMins)); setCustomOpen(true); } else saveCadence(Number(e.target.value)); }} className="btn"><option value={60}>Hourly</option><option value={1440}>Daily</option><option value={2880}>Every 2 days</option><option value={10080}>Weekly</option><option value="custom">Every N minutes…</option></select></label>{(customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins)) && <span> Every <input aria-label="Minutes between generations" type="number" min={5} max={1440} step={5} value={customOpen ? customVal : cadenceMins} onChange={(e) => { setCustomOpen(true); setCustomVal(e.target.value); }} style={{ width: 72 }} /> minutes <button type="button" className="btn" disabled={busy} onClick={() => saveCadence(Math.min(1440, Math.max(5, Number(customOpen ? customVal : cadenceMins) || 30)))}>Set timer</button></span>}
         {auto.enabled
           ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Automation paused. Scheduled generations stop until you press Start.")} disabled={busy}>Pause</button>
-          : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start automation</button>
+          : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start automation</button>}
         <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
         <span>{auto.enabled ? (auto.next_run_at ? "Running on your cadence." : "First render running - timer starts when it finishes.") + (auto.next_run_at ? " Next run " + new Date(auto.next_run_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "." : "") : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
       </div>
