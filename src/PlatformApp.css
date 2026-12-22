@@ -1133,6 +1133,11 @@ html.dtm-light .pl-photo-carousel-heading small {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
+/* Default action buttons (Pause / Run now style): clear blue, legible in light and dark. Inline styles still win, so intentional green footage controls and red delete buttons keep their colors. */
+button.btn, .pl-main button:not([class]) { background: #2563eb; color: #fff; border: 1px solid #1e40af; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
+button.btn:hover:not(:disabled), .pl-main button:not([class]):hover:not(:disabled) { background: #1d4ed8; }
+button.btn:disabled, .pl-main button:not([class]):disabled { opacity: .55; cursor: default; }
+.pl-root[data-theme="dark"] button.btn, .pl-root[data-theme="dark"] .pl-main button:not([class]) { background: #2f7de1; border-color: #93c5fd; color: #fff; }
 .pl-drive-archive small {
   display: block;
   margin-top: 4px;
