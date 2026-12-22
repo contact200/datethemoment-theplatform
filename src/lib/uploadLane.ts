@@ -184,7 +184,7 @@ export async function dispatchUploadRender(
     video_urls: [],
     batch_id: batchId,
     drive_items_b64: encodeDriveItemsB64(items),
-    auto_render: true,
+    auto_render: true, variations: 1,
   });
   if (!res.ok) {
     // Release the claim so the batch can be retried instead of stuck in 'rendering'.
