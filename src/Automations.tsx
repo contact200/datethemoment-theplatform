@@ -87,8 +87,8 @@ export default function Automations() {
     setBusy(true); setStatus("Sending one generation from your saved pool...");
     const batch = "autorun-" + auto.id + "-" + Date.now();
     try {
-      const res = await dispatchToEngine({ style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true });
-      if (!res.ok) throw new Error("Run failed (" + res.status + "). Nothing was rendered.");
+      const res = await dispatchToEngine({ style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true, variations: 1 });
+      if (!res.ok) throw new Error("Run failed (" + res.status + ")" + (res.error ? ": " + res.error : "") + ". Nothing was rendered.");
       setStatus("Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
       setTimeout(loadRuns, 15000);
     } catch (e) { setStatus(e instanceof Error ? e.message : "Run failed."); }
