@@ -184,7 +184,8 @@ export default function ArchiveDriveCreate() {
     const ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
     if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
     if (!ensured.indexed.length) { setState({ busy: false }); return }
-    const sentFiles = ensured.indexed
+    const sentIds = new Set(ensured.indexed.map((f) => f.id))
+    const sentFiles = state.files.filter((f) => sentIds.has(f.id))
     const sentTemplate = state.template
     const sentVariations = sentTemplate === "all_versions" ? 1 : state.variations
     setState({ busy: true })
