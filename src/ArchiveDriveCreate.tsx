@@ -13,6 +13,24 @@ import { recordRenderBatch } from "./lib/renderAgain";
 export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"]] as const;
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype")
+const VARIATION_COUNTS: readonly number[] = [1, 3, 5];
+function expectedFor(template: string, count: number): string[] {
+  if (template === "all_versions") return [...PREVIEW_SLUGS];
+  return count === 1 ? [template] : Array.from({ length: count }, (_, i) => template + "-v" + (i + 1));
+}
+function isExpectedSlug(slug: unknown): slug is string {
+  if (typeof slug !== "string") return false;
+  if (TEMPLATES.some(([v]) => v === slug)) return true;
+  const m = slug.match(/^(.+)-v([1-5])$/);
+  return !!m && m[1] !== "all_versions" && TEMPLATES.some(([v]) => v === m[1]);
+}
+function slugLabel(slug: string): string {
+  const m = slug.match(/^(.+)-v([1-5])$/);
+  const base = m ? m[1] : slug;
+  const label = TEMPLATES.find(([v]) => v === base)?.[1] ?? slug;
+  return m ? label + " " + m[2] : label;
+}
+
 
 // One shared store for Archive and Reel Generator. Both sections render
 // this component, and switching sections unmounts it, so the chosen
@@ -27,7 +45,7 @@ type CreateState = {
   ready: string[]
   expected: string[]
   unindexed: string[]
-  template: string
+  template: string; variations: number
   status: string
   busy: boolean
   dispatchedAt: number | null
@@ -37,7 +55,7 @@ const STORAGE_KEY = "dtm-archive-create-v1"
 const BATCH_RE = /^[A-Za-z0-9._-]{1,128}$/
 
 function loadState(): CreateState {
-  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "auto", status: "", busy: false, dispatchedAt: null }
+  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "auto", variations: 1, status: "", busy: false, dispatchedAt: null }
   let saved = empty
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -46,8 +64,9 @@ function loadState(): CreateState {
       saved = {
         files: Array.isArray(p.files) ? p.files.filter((f) => f && typeof f.id === "string" && typeof f.name === "string") : [],
         batch: typeof p.batch === "string" && BATCH_RE.test(p.batch) ? p.batch : "",
-        ready: Array.isArray(p.ready) ? p.ready.filter((x) => TEMPLATES.some(([v]) => v === x)) : [],
-        expected: Array.isArray(p.expected) ? p.expected.filter((x) => TEMPLATES.some(([v]) => v === x)) : [],
+        ready: Array.isArray(p.ready) ? p.ready.filter(isExpectedSlug) : [],
+        expected: Array.isArray(p.expected) ? p.expected.filter(isExpectedSlug) : [],
+      variations: p.variations !== undefined && VARIATION_COUNTS.includes(p.variations) ? p.variations : 1,
         unindexed: Array.isArray(p.unindexed) ? p.unindexed.filter((x): x is string => typeof x === "string") : [],
         template: TEMPLATES.some(([v]) => v === p.template) ? String(p.template) : "auto",
         status: typeof p.status === "string" ? p.status : "",
@@ -138,6 +157,7 @@ export default function ArchiveDriveCreate() {
 
     const sentFiles = state.files
     const sentTemplate = state.template
+    const sentVariations = sentTemplate === "all_versions" ? 1 : state.variations
     setState({ busy: true })
     try {
       const batchId = `archive-${crypto.randomUUID()}`
@@ -151,11 +171,12 @@ export default function ArchiveDriveCreate() {
           batch_id: batchId,
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
+        variations: sentVariations,
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: sentTemplate === "all_versions" ? PREVIEW_SLUGS : [sentTemplate], dispatchedAt: Date.now(), status: sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review." })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review." })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -197,6 +218,7 @@ export default function ArchiveDriveCreate() {
           Choose from Google Drive
         </button>
         <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{TEMPLATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
         <button type="button" onClick={() => create()} disabled={busy || !files.length || unindexed.length > 0} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
@@ -224,7 +246,7 @@ export default function ArchiveDriveCreate() {
       {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet, so Create is blocked for: {unindexed.join(", ")}. The renderer only uses indexed Archive sections; files elsewhere in Drive will work here once they are indexed.</p>}
       {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
-          {TEMPLATES.filter(([v]) => (expected.length ? expected : PREVIEW_SLUGS).includes(v)).map(([slug, label]) => {
+          {(expected.length ? expected : PREVIEW_SLUGS).map((slug) => { const label = slugLabel(slug);
             const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`
             return (
               <div key={slug}>

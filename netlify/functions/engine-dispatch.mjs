@@ -61,7 +61,7 @@ function validatePayload(p) {
     case 'reverse_engineer':
       return exactKeys(p, ['style', 'mode', 'batch_id', 'reference_url', 'video_urls', 'style_name', 'notes']) && p.mode === 'analyze' && isHttpUrl(p.reference_url) && p.video_urls === p.reference_url && isShortText(p.style_name, 120) && p.style_name.length > 0 && isShortText(p.notes, 2000);
     case 'numbered_archive':
-      return exactKeys(p, ['style', 'mode', 'style_name', 'batch_id', 'photo_urls', 'video_urls', 'drive_items_b64', 'auto_render']) && p.mode === 'plan' && typeof p.style_name === 'string' && TEMPLATE_RE.test(p.style_name) && isEmptyUrlField(p.photo_urls) && isEmptyUrlField(p.video_urls) && isDriveItemsB64(p.drive_items_b64) && p.auto_render === true;
+      return exactKeys(p, ['style', 'mode', 'style_name', 'batch_id', 'photo_urls', 'video_urls', 'drive_items_b64', 'auto_render', 'variations']) && p.mode === 'plan' && typeof p.style_name === 'string' && TEMPLATE_RE.test(p.style_name) && isEmptyUrlField(p.photo_urls) && isEmptyUrlField(p.video_urls) && isDriveItemsB64(p.drive_items_b64) && p.auto_render === true && [1, 3, 5].includes(p.variations) && (p.variations === 1 || p.style_name !== 'all_versions');
     default:
       return false;
   }
