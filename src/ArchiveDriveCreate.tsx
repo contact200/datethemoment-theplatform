@@ -247,9 +247,9 @@ export default function ArchiveDriveCreate() {
         {(files.length > 0 || batch || status) && <button type="button" onClick={clear} disabled={busy} className="btn">Clear</button>}
       </div>
       {files.length > 0 && (
-        <div style={{ marginTop: 16 }}>
-          <strong>{files.length} file{files.length === 1 ? "" : "s"} chosen</strong>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 45%), 1fr))", gap: 8 }}>
+        <details style={{ marginTop: 16 }}>
+          <summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{files.length} file{files.length === 1 ? "" : "s"} chosen — tap to show</summary>
+          <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 45%), 1fr))", gap: 8, maxHeight: 320, overflowY: "auto", paddingRight: 4 }}>
             {files.map((f) => (
               <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, padding: "6px 8px", border: "1px solid #e5e7eb", borderRadius: 8 }}>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}>{f.name}</span>
@@ -259,7 +259,7 @@ export default function ArchiveDriveCreate() {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
       {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
             <UploadCreate template={template} />
