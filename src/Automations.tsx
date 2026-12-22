@@ -21,7 +21,7 @@ export default function Automations() {
   const [customOpen, setCustomOpen] = useState(false);
   const [customVal, setCustomVal] = useState("30");
   const [libraryStyles, setLibraryStyles] = useState<Array<{ id: string; name: string }>>([]);
-  useEffect(() => { void (async () => { try { const { data } = await supabase.auth.getSession(); const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); const d = await r.json(); if (r.ok && Array.isArray(d.styles)) setLibraryStyles(d.styles.filter((s: { slug?: string }) => s.slug && !TEMPLATES.some(([v]) => v === s.slug)).map((s: { slug: string; name: string }) => ({ id: s.slug, name: s.name }))); } catch { /* numbered-archive templates still work */ } })(); }, []);
+  useEffect(() => { void (async () => { try { const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); const d = await r.json(); if (r.ok && Array.isArray(d.styles)) setLibraryStyles(d.styles.filter((s: { slug?: string }) => s.slug && !TEMPLATES.some(([v]) => v === s.slug)).map((s: { slug: string; name: string }) => ({ id: s.slug, name: s.name }))); } catch { /* numbered-archive templates still work */ } })(); }, []);
 
   const loadRuns = useCallback(async () => {
     const { data } = await supabase!.from("reel_automation_runs").select("id,batch_id,template,status,source,created_at,detail").order("created_at", { ascending: false }).limit(12);
