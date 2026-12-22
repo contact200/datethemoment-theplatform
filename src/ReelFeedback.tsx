@@ -67,7 +67,7 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     } catch { setMsg("Could not save. Try again."); }
     setBusy(false);
   }
-  }  const toggle = (c: string) => setChips((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
+    const toggle = (c: string) => setChips((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
   const chipStyle = (on: boolean): React.CSSProperties => ({ padding: "6px 10px", borderRadius: 999, border: "1px solid #555", background: on ? "#fff" : "transparent", color: on ? "#000" : "inherit", cursor: "pointer", fontSize: 13 });
   return (
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
