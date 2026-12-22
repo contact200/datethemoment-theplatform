@@ -17,6 +17,7 @@ export default function Automations() {
   const [status, setStatus] = useState("Loading...");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const loadRuns = useCallback(async () => {
     const { data } = await supabase!.from("reel_automation_runs").select("id,batch_id,template,status,source,created_at,detail").order("created_at", { ascending: false }).limit(12);
@@ -36,7 +37,7 @@ export default function Automations() {
     })();
   }, [loadRuns]);
   async function deleteGeneration(run: Run) {
-    if (!window.confirm("Delete this generation and its previews? This cannot be undone.")) return;
+    setConfirming(null);
     setDeleting(run.id); setStatus("");
     try {
       const folder = "archive-previews/" + run.batch_id;
@@ -140,7 +141,7 @@ export default function Automations() {
       {runs.map((run) => (
         <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
           <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {new Date(run.created_at).toLocaleString()} · {run.source} · {run.status}{run.detail ? " · " + run.detail : ""}</p>
-          <button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id} aria-label="Delete generation" style={{ marginBottom: 10 }}>{deleting === run.id ? "Deleting…" : "Delete"}</button>
+          {confirming === run.id ? (<span style={{ display: "inline-flex", gap: 8, marginBottom: 10 }}><button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id}>{deleting === run.id ? "Deleting…" : "Confirm delete"}</button><button type="button" className="btn" onClick={() => setConfirming(null)}>Cancel</button></span>) : (<button type="button" className="btn" onClick={() => setConfirming(run.id)} aria-label="Delete generation" style={{ marginBottom: 10 }}>Delete</button>)}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
             {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
               const url = PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4";
