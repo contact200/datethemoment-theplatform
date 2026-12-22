@@ -494,3 +494,19 @@ style={{ display: "block", width: "100%", aspectRatio: "9 / 16", objectFit: "cov
 </div>
   )
   }
+
+function VerdictControls({ section, busy, previewId, onTogglePreview, onFail, onPass }: { section: Section; busy: boolean; previewId: string | null; onTogglePreview: () => void; onFail: () => void; onPass: () => void }) {
+  const open = previewId === section.id
+  return (
+    <div className="na-tile" style={{ position: "relative", outline: open ? "2px solid #c9f072" : "none", borderRadius: 10 }}>
+      <div style={{ position: "relative" }}><OverviewPreview section={section} onTogglePreview={onTogglePreview} />
+        <style>{".na-tile .na-verdict{opacity:0;transition:opacity .15s}.na-tile:hover .na-verdict,.na-tile:focus-within .na-verdict{opacity:1}@media (hover:none){.na-tile .na-verdict{opacity:1}}"}</style>
+      <div className="na-verdict" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 10px 10px", display: "flex", gap: 8, background: "linear-gradient(transparent, rgba(0,0,0,.75))", borderRadius: "0 0 10px 10px" }}>
+        <button type="button" data-pass-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onPass() }} aria-label="Pass this section for re-analysis" style={{ flex: 1, background: "#c9f072", color: "#1a1a1a", border: "none", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Pass</button>
+        <button type="button" data-fail-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onFail() }} aria-label="Fail (reject) this section" style={{ flex: 1, background: "rgba(0,0,0,.55)", color: "#fff", border: "1px solid rgba(255,255,255,.6)", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Fail</button>
+      </div>
+    </div>
+    <div style={{ fontSize: 12, opacity: .75, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{clock(section.start_s)}–{clock(section.end_s)}</div>
+    </div>
+      )
+      }
