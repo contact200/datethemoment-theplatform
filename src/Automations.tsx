@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ensureIndexed, failedNotice } from "./lib/autoIndex";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
@@ -92,12 +93,17 @@ export default function Automations() {
   async function startAutomation() { await save({ enabled: true, next_run_at: null }, "Automation started. Firing the first render now - the timer starts when it finishes."); await runNow(); }
   async function runNow() {
     if (!auto || !auto.footage.length || busy) return;
-    setBusy(true); setStatus("Sending one generation from your saved pool...");
+      setBusy(true); setStatus("Checking indexing…");
+      const ensured = await ensureIndexed(auto.footage, setStatus);
+      if (!ensured.indexed.length) { setStatus(failedNotice(ensured.failed) || "Nothing could be indexed."); setBusy(false); return; }
+      const okIds = new Set(ensured.indexed.map((f) => f.id));
+      const okFootage = auto.footage.filter((f: any) => okIds.has(f.id));
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Sending one generation from your saved pool...");
     const batch = "autorun-" + auto.id + "-" + Date.now();
     try {
-      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, automation_id: auto.id, cadence_minutes: cadenceMins, source: "manual", drive_items_b64: encodeDriveItemsB64(auto.footage), auto_render: true, variations: 1 });
+      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: auto.template, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, automation_id: auto.id, cadence_minutes: cadenceMins, source: "manual", drive_items_b64: encodeDriveItemsB64(okFootage), auto_render: true, variations: 1 });
       if (!res.ok) throw new Error("Run failed (" + res.status + ")" + (res.error ? ": " + res.error : "") + ". Nothing was rendered.");
-      setStatus("Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
       setTimeout(loadRuns, 15000);
     } catch (e) { setStatus(e instanceof Error ? e.message : "Run failed."); }
     setBusy(false);
@@ -121,8 +127,7 @@ export default function Automations() {
     return () => { live = false; };
   }, [runs]);
   if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><p role="status">{status}</p></div>;
-  const indexedCount = auto.footage.length - unindexed.length;
-  const canRun = auto.footage.length > 0 && indexedCount > 0 && !busy;
+  const canRun = auto.footage.length > 0 && !busy;
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
       <h2>Automations</h2>
@@ -131,7 +136,7 @@ export default function Automations() {
         <button type="button" className="btn" onClick={() => choose(false)} disabled={busy} style={{ background: "#15803d", color: "#ffffff", border: "2px solid #14532d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.75 : 1 }}>Choose footage</button>
         <button type="button" className="btn" onClick={() => choose(true)} disabled={busy || !auto.footage.length} style={{ background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Add more footage</button>
         <button type="button" className="btn" onClick={() => save({ footage: [], enabled: false }, "Footage pool cleared and automation paused.")} disabled={busy || !auto.footage.length} style={{ background: "#f0fdf4", color: "#166534", border: "2px solid #15803d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Clear footage</button>
-        <span style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 14px", borderRadius: 999, background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", fontWeight: 800 }}>{auto.footage.length} file(s) in pool{unindexed.length ? ", " + unindexed.length + " not indexed yet (skipped by the renderer)" : ""}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 14px", borderRadius: 999, background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", fontWeight: 800 }}>{auto.footage.length} file(s) in pool{unindexed.length ? ", " + unindexed.length + " not indexed yet (will be indexed automatically on Run)" : ""}</span>
       </div>
       {auto.footage.length > 0 && <details style={{ margin: "4px 0 8px" }}><summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{auto.footage.length} file{auto.footage.length === 1 ? "" : "s"} chosen — tap to show</summary><ul style={{ maxHeight: 320, overflow: "auto", margin: "8px 0", paddingRight: 4 }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul></details>}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
