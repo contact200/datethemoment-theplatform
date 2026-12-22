@@ -253,9 +253,9 @@ function overviewSamples(section: Section): number[] {
   return [0.05, 0.24, 0.43, 0.62, 0.81, 0.96].map(f => start + span * f)
 }
 function focusNextVerdict(removedId: string) {
-  window.setTimeout(() => {
+  const before = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-pass-btn]")); const at = before.findIndex(b => b.dataset.sectionId === removedId); window.setTimeout(() => {
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-pass-btn]"))
-    const next = buttons.find(b => b.dataset.sectionId !== removedId) ?? buttons[0]
+    const next = buttons[Math.min(Math.max(at, 0), buttons.length - 1)] ?? buttons[0]
     if (!next) return
     next.focus()
     next.scrollIntoView({ block: "nearest" })
@@ -399,7 +399,7 @@ function OverviewPreview({ section, onTogglePreview }: { section: Section; onTog
     <div
       style={{ position: "relative", width: "100%", cursor: "pointer", borderRadius: 10, overflow: "hidden", background: "#000", border: "1px solid rgba(127,127,127,.35)" }}
       onPointerEnter={handleEnter}
-      onPointerLeave={stop}
+      onPointerLeave={e => { const tile = e.currentTarget.closest(".na-tile"); if (!tile || !(e.relatedTarget instanceof Node) || !tile.contains(e.relatedTarget)) stop() }}
       onPointerDown={handleDown}
       onPointerUp={handleUp}
       onPointerCancel={stop}
