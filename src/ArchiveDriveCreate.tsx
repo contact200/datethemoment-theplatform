@@ -4,6 +4,7 @@ import UploadCreate from "./UploadCreate";
 
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
+import { ensureIndexed, failedNotice } from "./lib/autoIndex";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain";
@@ -16,7 +17,7 @@ type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
 export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong")
 // List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
-export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
+export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
 
 const VARIATION_COUNTS: readonly number[] = [1, 3, 5];
 function expectedFor(template: string, count: number): string[] {
@@ -150,7 +151,7 @@ export default function ArchiveDriveCreate() {
     let live = true
     ;(async () => {
       try {
-        if (!supabase) return; const { data } = await supabase.auth.getSession()
+        if (!supabase) return; const { data } = await supabase!.auth.getSession()
         const token = data.session?.access_token
         if (!token) return
         const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: `Bearer ${token}` } })
@@ -172,14 +173,19 @@ export default function ArchiveDriveCreate() {
       let unindexed: string[] = [];
       const { data, error } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", picked.map((f) => f.id));
       if (!error && data) { const indexed = new Set(data.map((r: { drive_file_id: string }) => r.drive_file_id)); unindexed = picked.filter((f) => !indexed.has(f.id)).map((f) => f.name); }
-      setState({ files: picked, unindexed, status: unindexed.length ? picked.length + " file(s) chosen. " + unindexed.length + " are not in the indexed Archive yet, so the renderer cannot use them. Remove them or choose indexed footage." : picked.length + " file(s) chosen from your Drive." });
+      setState({ files: picked, unindexed, status: unindexed.length ? picked.length + " file(s) chosen. " + unindexed.length + " are not indexed yet — Create will index them from your Drive automatically, then render." : picked.length + " file(s) chosen from your Drive." });
     } catch (e) { setState({ status: e instanceof Error ? e.message : "Google Drive picker failed." }); }
   }
 
   async function create(seed = 0) {
-    if (!state.files.length || state.busy || state.unindexed.length) return
+    if (!state.files.length || state.busy) return
 
-    const sentFiles = state.files
+    setState({ busy: true, status: "Checking indexing…" })
+    const ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
+    if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
+    if (!ensured.indexed.length) { setState({ busy: false }); return }
+    const sentIds = new Set(ensured.indexed.map((f) => f.id))
+    const sentFiles = state.files.filter((f) => sentIds.has(f.id))
     const sentTemplate = state.template
     const sentVariations = sentTemplate === "all_versions" || sentTemplate === "youtubelong" ? 1 : state.variations
     setState({ busy: true })
@@ -195,12 +201,12 @@ export default function ArchiveDriveCreate() {
           batch_id: batchId,
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
-        variations: sentVariations,
+        variations: sentVariations, diagnostic: new URLSearchParams(window.location.search).has("diagnostic"),
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review." })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review.") })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -224,7 +230,7 @@ export default function ArchiveDriveCreate() {
       ? files.length === 0
         ? ""
         : unindexed.length > 0
-          ? files.length + " file(s) chosen. " + unindexed.length + " are not in the indexed Archive yet, so the renderer cannot use them. Remove them or choose indexed footage."
+          ? files.length + " file(s) chosen. " + unindexed.length + " are not indexed yet — Create will index them from your Drive automatically, then render."
           : files.length + " file(s) chosen from your Drive."
       : state.status
     setState({ files, unindexed, status })
@@ -246,7 +252,7 @@ export default function ArchiveDriveCreate() {
         <button type="button" onClick={() => create()} disabled={busy || !files.length || unindexed.length > 0} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
-        <button type="button" onClick={() => create(Math.floor(Math.random() * 1000000) + 1)} disabled={busy || !files.length || unindexed.length > 0} className="btn">Shuffle</button>
+        <button type="button" onClick={() => create(Math.floor(Math.random() * 1000000) + 1)} disabled={busy || !files.length} className="btn">Shuffle</button>
         {(files.length > 0 || batch || status) && <button type="button" onClick={clear} disabled={busy} className="btn">Clear</button>}
       </div>
       {files.length > 0 && (
@@ -267,7 +273,7 @@ export default function ArchiveDriveCreate() {
       {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
             <UploadCreate template={template} />
       
-      {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet, so Create is blocked for: {unindexed.join(", ")}. The renderer only uses indexed Archive sections; files elsewhere in Drive will work here once they are indexed.</p>}
+      {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet — Create will index them automatically first: {unindexed.join(", ")}. No upload needed; indexing runs from your Drive, then the render starts automatically.</p>}
       {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
           {[...new Set([...(expected.length ? expected : PREVIEW_SLUGS), ...ready])].map((slug) => { const label = slugLabel(slug);
