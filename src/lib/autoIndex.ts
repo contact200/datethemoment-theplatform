@@ -46,7 +46,7 @@ export async function ensureIndexed(files: DriveFileRef[], onStatus: (msg: strin
   // big pool used to index only its first slice and silently skip the rest.
   const batches: string[][] = [];
   for (let i = 0; i < missing.length; i += 50) batches.push(missing.slice(i, i + 50).map((f) => f.id));
-  const batchIds = batches.map((b, i) => requestId + "-" + i);
+  const batchIds = batches.map((_, i) => requestId + "-" + i);
   try {
     for (let i = 0; i < batches.length; i++) {
       const d = await callFn({ action: "dispatch", file_ids: batches[i], request_id: batchIds[i] });
