@@ -46,9 +46,8 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     };
     check();
     poll.current = window.setInterval(check, 5000);
-    return () => { live = false; if (poll.current) window.clearInterval(poll.current); };
-  }, [fixBatch, fixUrl, batch, template]);
-
+    return () => { live = false; if (poll.current) window.clearInterval(poll.current); }
+   [fixBatch, fixUrl, batch, template])
   async function save(rating: "good" | "bad") {
     const { data } = await supabase!.auth.getUser();
     if (!data.user) throw new Error("Sign in again.");
