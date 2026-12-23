@@ -206,7 +206,7 @@ export default function ArchiveDriveCreate() {
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review.") })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering from the chosen files only. The preview appears below when it finishes. Diagnostic mode: nothing will be sent to Telegram." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review.")) })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -249,7 +249,7 @@ export default function ArchiveDriveCreate() {
         </button>
         <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions" || template === "youtubelong"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
-        <button type="button" onClick={() => create()} disabled={busy || !files.length || unindexed.length > 0} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
+        <button type="button" onClick={() => create()} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
         </button>
         <button type="button" onClick={() => create(Math.floor(Math.random() * 1000000) + 1)} disabled={busy || !files.length} className="btn">Shuffle</button>
