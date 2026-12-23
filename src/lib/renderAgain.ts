@@ -80,3 +80,13 @@ export async function renderAgain(
   }
   return { batch_id: body.batch_id };
 }
+
+export async function dispatchRejectionFix(input: { sourceBatchId: string; feedback: string; template: string; chips: string[]; clipPosition?: string }): Promise<{ ok: boolean; batchId?: string; alreadyFixing?: boolean; fixSummary?: string | null; error?: string }> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return { ok: false, error: "Sign in again to fix this." };
+  const res = await fetch("/.netlify/functions/render-again-dispatch", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ source_batch_id: input.sourceBatchId, feedback: input.feedback, template: input.template, chips: input.chips, clip_position: input.clipPosition || "" }) });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.ok) return { ok: false, error: "Could not start the fix. Try again." };
+  return { ok: true, batchId: body.batch_id, alreadyFixing: !!body.already_fixing, fixSummary: body.fix_summary || null };
+}
