@@ -14,7 +14,7 @@ export default async (req) => {
   const userRes = await fetch(supabaseUrl + "/auth/v1/user", { headers: { Authorization: "Bearer " + token, apikey: anonKey } });
   if (!userRes.ok) return json(401, { error: "session expired - sign in again" });
   let payload;
-  try { payload = await req.json(); } catch { return json(400, { error: "invalid JSON" }); }
+  try { payload = await req.json(); } catch { return json(400, { error: "invalid JSON" }); }  if (typeof payload?.style_name === "string") payload.style_name = payload.style_name.replace(/^reverse_engineer:/i, "");
   const started = Date.now();
   const res = await fetch(webhook, {
     method: "POST",
