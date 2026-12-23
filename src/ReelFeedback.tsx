@@ -46,14 +46,14 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     };
     check();
     poll.current = window.setInterval(check, 5000);
-    return () => { live = false; if (poll.current) window.clearInterval(poll.current); }
-   [fixBatch, fixUrl, batch, template])
+    return () => { live = false; if (poll.current) window.clearInterval(poll.current); 
+                 }},[fixBatch, fixUrl, batch, template])
   async function save(rating: "good" | "bad") {
     const { data } = await supabase!.auth.getUser();
     if (!data.user) throw new Error("Sign in again.");
     const { error } = await supabase!.from("reel_feedback").upsert({ user_id: data.user.id, batch_id: batch, template, rating, feedback: note.trim() || null, video_path: `${batch}/${template}.mp4`, reason_chips: chips, clip_position: position || null }, { onConflict: "user_id,batch_id,template" });
     if (error) throw error;  }
-  }
+  
   async function approve() { setBusy(true); setMsg(null); try { await save("good"); setVerdict("approved"); setMsg("Approved — these clips stay in the loop."); } catch { setMsg("Could not save. Try again."); } setBusy(false); }
   async function rejectAndFix() {
     if (!chips.length && !note.trim()) { setMsg("Pick a reason or add a note first."); return; }
