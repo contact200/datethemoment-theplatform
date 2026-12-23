@@ -11,7 +11,7 @@ import { recordRenderBatch } from "./lib/renderAgain";
 
 
 
-export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
+export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","MUSE Fast"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
