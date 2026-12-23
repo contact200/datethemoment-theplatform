@@ -10,3 +10,4 @@ drop policy if exists blocked_own on public.blocked_sections;
 create policy blocked_own on public.blocked_sections for all using (auth.uid()=user_id) with check (auth.uid()=user_id);
 drop policy if exists plans_own on public.render_plans;
 create policy plans_own on public.render_plans for select using (auth.uid()=user_id);
+grant select, insert, update, delete on public.blocked_sections, public.render_plans to anon, authenticated, service_role;
