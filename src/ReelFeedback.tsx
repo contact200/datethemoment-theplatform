@@ -72,7 +72,7 @@ export default function ReelFeedback({ batch, template }: { batch: string; templ
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button disabled={busy} onClick={approve} style={chipStyle(verdict === "approved")}>✓ Approve</button>
-        <span style={{ alignSelf: "center", fontSize: 13, opacity: 0.8 }}>or reject:</span
+        <span style={{ alignSelf: "center", fontSize: 13, opacity: 0.8 }}>or reject:</span>
         {CHIPS.map((c) => <button key={c} disabled={busy} onClick={() => toggle(c)} style={chipStyle(chips.includes(c))}>{c}</button>)}
       </div>
       {chips.includes("Bad clip") && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}><span>Which clip?</span>{POSITIONS.map((p) => <button key={p} onClick={() => setPosition(position === p ? "" : p)} style={chipStyle(position === p)}>{p}</button>)}</div>}
