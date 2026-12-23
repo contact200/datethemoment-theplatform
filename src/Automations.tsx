@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ensureIndexed, failedNotice } from "./lib/autoIndex";
+import { ensureIndexed, failedNotice, indexedSet } from "./lib/autoIndex";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
@@ -74,9 +74,7 @@ export default function Automations() {
   }
   async function checkIndexed(items: DriveFootageItem[]) {
     if (!items.length) { setUnindexed([]); return; }
-    const { data, error } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", items.map((f) => f.id));
-    if (error || !data) return;
-    const indexed = new Set(data.map((r: { drive_file_id: string }) => r.drive_file_id));
+    const indexed = await indexedSet(items.map((f) => f.id));
     setUnindexed(items.filter((f) => !indexed.has(f.id)).map((f) => f.name));
   }
   useEffect(() => { if (auto) checkIndexed(auto.footage); }, [auto?.id, auto?.footage]);
@@ -87,6 +85,12 @@ export default function Automations() {
       if (!picked || !picked.length) return;
       const merged = add ? [...auto.footage, ...picked.filter((f) => !auto.footage.some((x) => x.id === f.id))] : picked;
       await save({ footage: merged }, merged.length + " footage file(s) saved to your automation pool.");
+      // Index new pool files right away in the background: scheduled
+      // generations can only pick from indexed files, so files added here
+      // used to sit unusable (and invisible to the shuffle) until Run now.
+      void ensureIndexed(merged, () => {})
+        .then((r) => { void checkIndexed(merged); if (r.failed.length) setStatus(failedNotice(r.failed)); })
+        .catch(() => {});
     } catch (e) { setStatus(e instanceof Error ? e.message : "Google Drive picker failed."); }
   }
   async function fireAutomation(payload: Record<string, unknown>) { const { data: sess } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/automation-fire", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sess.session?.access_token ?? "") }, body: JSON.stringify(payload) }); return { ok: r.ok, status: r.status, error: r.ok ? "" : (await r.text()).slice(0, 200) }; }

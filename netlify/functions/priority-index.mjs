@@ -16,11 +16,21 @@ async function indexedIds(ids) {
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
   if (!url || !key || !ids.length) return new Set();
-  const q = url + "/rest/v1/archive_sections?select=drive_file_id&drive_file_id=in.(" + ids.join(",") + ")";
-  const r = await fetch(q, { headers: { apikey: key, Authorization: "Bearer " + key } });
-  if (!r.ok) return new Set();
-  const rows = await r.json();
-  return new Set(rows.map((x) => x.drive_file_id));
+  // Chunked: one bare query caps at 1000 section rows, which made indexed
+  // files in a big pool look missing and re-indexed / dropped them.
+  const out = new Set();
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20);
+    for (let offset = 0; ; offset += 1000) {
+      const q = url + "/rest/v1/archive_sections?select=drive_file_id&drive_file_id=in.(" + chunk.join(",") + ")&limit=1000&offset=" + offset;
+      const r = await fetch(q, { headers: { apikey: key, Authorization: "Bearer " + key } });
+      if (!r.ok) return out;
+      const rows = await r.json();
+      for (const x of rows) out.add(x.drive_file_id);
+      if (!Array.isArray(rows) || rows.length < 1000) break;
+    }
+  }
+  return out;
 }
 function gh(path, opts) {
   return fetch("https://api.github.com" + path, { ...opts, headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + process.env.GH_WORKFLOW_DISPATCH_TOKEN, "X-GitHub-Api-Version": "2022-11-28", ...(opts && opts.headers) } });
@@ -38,7 +48,7 @@ export async function handler(event) {
   const user = await verifyUser(event);
   if (!user) return json(401, { error: "Sign in required." });
   let body = {}; try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Bad JSON" }); }
-  const ids = [...new Set((body.file_ids || []).filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{10,128}$/.test(x)))].slice(0, 50);
+  const ids = [...new Set((body.file_ids || []).filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{10,128}$/.test(x)))].slice(0, 200);
   const requestId = String(body.request_id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
   if (!ids.length || !requestId) return json(400, { error: "file_ids and request_id required" });
   const already = await indexedIds(ids);

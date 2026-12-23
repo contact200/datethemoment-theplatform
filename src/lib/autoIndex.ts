@@ -10,9 +10,20 @@ function requestIdFor(ids: string[]) {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return "req-" + h.toString(36) + "-" + ids.length;
 }
-async function indexedSet(ids: string[]) {
-  const { data } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", ids);
-  return new Set((data || []).map((r: any) => r.drive_file_id as string));
+export async function indexedSet(ids: string[]) {
+  // Chunk + page: a bare query caps at 1000 section rows, so a 129-file
+  // pool looked partly unindexed and indexed files got dropped from runs.
+  const out = new Set<string>();
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20);
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase!.from("archive_sections").select("drive_file_id")
+        .in("drive_file_id", chunk).range(from, from + 999);
+      for (const r of data || []) out.add((r as any).drive_file_id as string);
+      if (!data || data.length < 1000) break;
+    }
+  }
+  return out;
 }
 async function callFn(body: any) {
   const { data } = await supabase!.auth.getSession();
@@ -31,8 +42,17 @@ export async function ensureIndexed(files: DriveFileRef[], onStatus: (msg: strin
   const requestId = requestIdFor(missing.map((f) => f.id));
   onStatus("Indexing " + missing.length + (missing.length === 1 ? " file" : " files") + "…");
   let runUrl: string | null = null;
-  try { const d = await callFn({ action: "dispatch", file_ids: missing.map((f) => f.id), request_id: requestId }); runUrl = d.run?.url || null; }
-  catch (e: any) { return { indexed: uniq.filter((f) => done.has(f.id)), failed: missing.map((f) => ({ ...f, reason: e.message || "Could not start indexing." })), requestId, runUrl }; }
+  // Dispatch in batches: the server caps one request at 50 file ids, so a
+  // big pool used to index only its first slice and silently skip the rest.
+  const batches: string[][] = [];
+  for (let i = 0; i < missing.length; i += 50) batches.push(missing.slice(i, i + 50).map((f) => f.id));
+  const batchIds = batches.map((b, i) => requestId + "-" + i);
+  try {
+    for (let i = 0; i < batches.length; i++) {
+      const d = await callFn({ action: "dispatch", file_ids: batches[i], request_id: batchIds[i] });
+      runUrl = d.run?.url || runUrl;
+    }
+  } catch (e: any) { return { indexed: uniq.filter((f) => done.has(f.id)), failed: missing.map((f) => ({ ...f, reason: e.message || "Could not start indexing." })), requestId, runUrl }; }
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     await sleep(15000);
@@ -41,7 +61,17 @@ export async function ensureIndexed(files: DriveFileRef[], onStatus: (msg: strin
     const readyCount = missing.length - still.length;
     if (!still.length) break;
     let run: any = null;
-    try { const s = await callFn({ action: "status", file_ids: ids, request_id: requestId }); run = s.run; runUrl = run?.url || runUrl; } catch { /* keep polling sections */ }
+    try {
+      const runs: any[] = [];
+      for (let i = 0; i < batches.length; i++) {
+        const s = await callFn({ action: "status", file_ids: batches[i], request_id: batchIds[i] });
+        if (s.run) runs.push(s.run);
+        runUrl = s.run?.url || runUrl;
+      }
+      run = runs.length && runs.every((r) => r.status === "completed")
+        ? { status: "completed", conclusion: runs.every((r) => r.conclusion === "success") ? "success" : "failure" }
+        : runs.find((r) => r.status === "queued") || runs[0] || null;
+    } catch { /* keep polling sections */ }
     onStatus("Indexing " + still.length + (still.length === 1 ? " file" : " files") + "… (" + readyCount + "/" + missing.length + " ready)" + (run?.status === "queued" ? " — queued" : ""));
     if (run && run.status === "completed") {
       done = await indexedSet(ids);
