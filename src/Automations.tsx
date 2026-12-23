@@ -94,7 +94,7 @@ export default function Automations() {
     } catch (e) { setStatus(e instanceof Error ? e.message : "Google Drive picker failed."); }
   }
   async function fireAutomation(payload: Record<string, unknown>) { const { data: sess } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/automation-fire", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sess.session?.access_token ?? "") }, body: JSON.stringify(payload) }); return { ok: r.ok, status: r.status, error: r.ok ? "" : (await r.text()).slice(0, 200) }; }
-  async function startAutomation() { await save({ enabled: true, next_run_at: null }, "Automation started. Firing the first render now - the timer starts when it finishes."); await runNow(); }
+  async function startAutomation() { await save({ enabled: true, next_run_at: new Date(Date.now() + cadenceMins * 60000).toISOString() }, "Automation started. Firing the first render now; the timer is already running, so a failed render can never stall it."); await runNow(); }
   async function runNow() {
     if (!auto || !auto.footage.length || busy) return;
       setBusy(true); setStatus("Checking indexing…");
@@ -150,7 +150,7 @@ export default function Automations() {
           ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Automation paused. Scheduled generations stop until you press Start.")} disabled={busy}>Pause</button>
           : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start automation</button>}
         <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
-        <span>{auto.enabled ? (auto.next_run_at ? "Running on your cadence." : "First render running - timer starts when it finishes.") + (auto.next_run_at ? " Next run " + new Date(auto.next_run_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "." : "") : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
+        <span>{auto.enabled ? (auto.next_run_at ? "Running on your cadence." : "First render running.") + (auto.next_run_at ? " Next run " + new Date(auto.next_run_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "." : "") : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
       </div>
       {status && <p role="status">{status}</p>}
       <h3>Generations</h3>
