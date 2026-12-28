@@ -373,7 +373,6 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   const [triedToken, setTriedToken] = useState(false); const [embed, setEmbed] = useState(false); const [failed, setFailed] = useState(false); const intentRef = useRef(false)
   const start = num(section.start_s)
   const end = num(section.end_s)
-  const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
   const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&acknowledgeAbuse=true&access_token=" + token : null
   const src = section.overview_url || authedUrl || undefined
   useEffect(() => {
