@@ -5,7 +5,7 @@ import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain"
 
-// Photo Reels (Mati 2026-12-28): still action photos -> vertical reel.
+// Photos 2 Reels (Mati 2026-12-28): still action photos -> vertical reel.
 // One step: add photos (upload, Drive, or URLs), tap Create.
 // Every render is a different style: the engine shuffles music seed
 // (futty lanes), scene order, treatments and grade per render.
@@ -68,7 +68,7 @@ export default function PhotoReels() {
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: "action_photo", file_ids: drive.map((f) => f.id) })
       setBatch(batchId)
-      setStatus("Rendering your photo reel — different style every time. Preview appears below, and it arrives in Telegram for review.")
+      setStatus("Rendering your reel — different style every time. Preview appears below, and it arrives in Telegram for review.")
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Create failed. Nothing was rendered.")
     } finally { setBusy(false) }
@@ -78,7 +78,7 @@ export default function PhotoReels() {
 
   return (
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
-      <h2 style={{ marginTop: 0 }}>Photo Reels</h2>
+      <h2 style={{ marginTop: 0 }}>Photos 2 Reels</h2>
       <p style={{ opacity: .8 }}>Drop in action photos. Get a vertical reel — music, beats, effects, a different style every render. No words popping up.</p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 800, cursor: "pointer" }}>Upload photos</button>
