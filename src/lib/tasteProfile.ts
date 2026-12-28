@@ -23,6 +23,9 @@ export async function fetchTasteProfile() {
     return {
       approved_count: approved.length, rejected_count: rejected.length,
       techniques: count(approved), avoid: count(rejected),
+      // flat lists too: engine accepts both shapes, never break on shape again
+      tags: count(approved).map((x) => x.tag),
+      avoid_tags: count(rejected).map((x) => x.tag),
       approved_urls: approved.map((r) => r.url).filter(Boolean).slice(0, 30),
       notes: approved.map((r) => r.note).filter(Boolean).slice(0, 20),
     }
