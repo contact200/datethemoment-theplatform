@@ -4,6 +4,7 @@ import { supabase } from "./lib/supabase"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain"
+import { fetchTasteProfile } from "./lib/tasteProfile"
 
 // Photos 2 Reels (Mati 2026-12-28): still action photos -> vertical reel.
 // One step: add photos (upload, Drive, or URLs), tap Create.
@@ -58,7 +59,8 @@ export default function PhotoReels() {
         uploadPaths.push(path)
       }
       const batchId = `archive-${crypto.randomUUID()}`
-      const notes = JSON.stringify({ photo_urls: urlList, upload_paths: uploadPaths })
+      const taste = await fetchTasteProfile()
+      const notes = JSON.stringify({ photo_urls: urlList, upload_paths: uploadPaths, taste_profile: taste })
       const res = await dispatchToEngine({
         style: "numbered_archive", style_name: "action_photo", mode: "plan",
         photo_urls: [], video_urls: [], batch_id: batchId,
