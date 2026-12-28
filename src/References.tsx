@@ -25,6 +25,7 @@ export type ReferenceItem = {
   status?: "pending" | "approved" | "rejected"
   tags?: string[]
   thumbnail?: string
+  animated?: string // hover-play animated preview (gif/webp/mp4)
   note: string
   source: "platform" | "daily-scrape" | "seed"
   organization_id: string
@@ -67,14 +68,45 @@ const PENDING_SEEDS: ReferenceItem[] = [
   { id: "seed-pending-20", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/235c06156876197.Y3JvcCwxMDgwLDg0NCwwLDc1MQ.jpg", title: "Yugoslavia football graphic", verdict: "like", status: "pending", tags: ["grain", "editorial-layout", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
   { id: "seed-pending-21", kind: "link", url: "https://www.behance.net/search/projects/stadium%20graphics", storage_path: "", thumbnail: "", title: "GALACTIK STADIUM (stadium graphics)", verdict: "like", status: "pending", tags: ["stadium", "dark-base", "glow"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
   { id: "seed-pending-22", kind: "link", url: "https://www.behance.net/search/projects/stadium%20graphics", storage_path: "", thumbnail: "", title: "Rangers FC (stadium graphics)", verdict: "like", status: "pending", tags: ["club-color-field", "crest-payoff", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
-  { id: "seed-pending-23", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "SportGraphics matchday (Remotion)", verdict: "like", status: "pending", tags: ["editorial-layout", "club-color-field", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
-  { id: "seed-pending-24", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Submagic viral shorts (Remotion)", verdict: "like", status: "pending", tags: ["rhythmic-cuts", "punch-in", "sfx"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
-  { id: "seed-pending-25", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Fluidmotion animated backgrounds (Remotion)", verdict: "like", status: "pending", tags: ["gradient-field", "particles", "cinematic-buildup"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
-  { id: "seed-pending-26", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Banger Show music visuals (Remotion)", verdict: "like", status: "pending", tags: ["music-driven", "strobe-editorial", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-23", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "https://image.mux.com/o5LORQ00mPIa3ojlseQP2ElqM02rX8JphTxm7qG3o26hI/thumbnail.jpg?width=640", animated: "https://image.mux.com/o5LORQ00mPIa3ojlseQP2ElqM02rX8JphTxm7qG3o26hI/animated.gif?width=640", title: "SportGraphics matchday (Remotion)", verdict: "like", status: "pending", tags: ["editorial-layout", "club-color-field", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-24", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "https://image.mux.com/CjBZygWogZoMptDHSOgYFZ9019oQMIkQqliQlgpWpyP4/thumbnail.jpg?width=640", animated: "https://image.mux.com/CjBZygWogZoMptDHSOgYFZ9019oQMIkQqliQlgpWpyP4/animated.gif?width=640", title: "Submagic viral shorts (Remotion)", verdict: "like", status: "pending", tags: ["rhythmic-cuts", "punch-in", "sfx"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-25", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "https://image.mux.com/eLyQruncRGvNahd3n9hB44OuziMYqGgS8R1xyhbz02s4/thumbnail.jpg?width=640", animated: "https://image.mux.com/eLyQruncRGvNahd3n9hB44OuziMYqGgS8R1xyhbz02s4/animated.gif?width=640", title: "Fluidmotion animated backgrounds (Remotion)", verdict: "like", status: "pending", tags: ["gradient-field", "particles", "cinematic-buildup"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-26", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "https://image.mux.com/nDU01DSCFdvie6l9Z8u557TwSvJMsnhO3pfTqqXDuPbQ/thumbnail.jpg?width=640", animated: "https://image.mux.com/nDU01DSCFdvie6l9Z8u557TwSvJMsnhO3pfTqqXDuPbQ/animated.gif?width=640", title: "Banger Show music visuals (Remotion)", verdict: "like", status: "pending", tags: ["music-driven", "strobe-editorial", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
 ]
 
 function hostOf(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, "") } catch { return "link" }
+}
+
+// Hover-play preview (Mati 2026-12-28): Remotion animations must PLAY on
+// hover. Animated preview (Mux animated.gif) swaps in over the poster;
+// uploaded videos play muted/looped; poster fallback always underneath.
+function RefPreview({ item, signedUrl }: { item: ReferenceItem; signedUrl?: string }) {
+  const [hover, setHover] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const box: React.CSSProperties = { position: "relative", height: 180, overflow: "hidden", background: "#000" }
+  const fill: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", display: "block", pointerEvents: "none" }
+  const enter = () => { setHover(true); videoRef.current?.play().catch(() => {}) }
+  const leave = () => { setHover(false); videoRef.current?.pause() }
+  let inner: React.ReactNode = null
+  if (item.kind === "video" && signedUrl) {
+    inner = <video ref={videoRef} src={signedUrl} muted loop playsInline preload="metadata" style={fill} />
+  } else if (item.animated || item.thumbnail) {
+    inner = <>
+      {item.thumbnail && <img src={item.thumbnail} alt={item.title} loading="lazy" style={fill} />}
+      {hover && item.animated && <img src={item.animated} alt="" style={{ ...fill, position: "absolute", inset: 0 }} />}
+    </>
+  } else if (item.kind === "image" && signedUrl) {
+    inner = <img src={signedUrl} alt={item.title} style={fill} />
+  }
+  if (!inner) return null
+  const badge = (item.animated || item.kind === "video") && !hover
+    ? <span style={{ position: "absolute", right: 8, bottom: 8, background: BLUE, color: "#fff", borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 800, pointerEvents: "none" }}>Hover to play</span>
+    : null
+  const content = <div style={box} onMouseEnter={enter} onMouseLeave={leave} onTouchStart={enter}>{inner}{badge}</div>
+  return item.url
+    ? <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", textDecoration: "none" }}>{content}</a>
+    : content
 }
 
 export default function References({ organizationId }: { organizationId: string }) {
@@ -110,6 +142,8 @@ export default function References({ organizationId }: { organizationId: string 
     if (!error && data) {
       try { list = (JSON.parse(await data.text()).references ?? []) as ReferenceItem[] } catch { list = [] }
     }
+    const seedById = new Map([SEED, ...PENDING_SEEDS].map((i) => [i.id, i]))
+    list = list.map((i) => { const seed = seedById.get(i.id); return seed && (!i.thumbnail || !i.animated) ? { ...i, thumbnail: i.thumbnail || seed.thumbnail, animated: i.animated || seed.animated } : i })
     const have = new Set(list.map((i) => i.id))
     const fresh = [SEED, ...PENDING_SEEDS].filter((i) => !have.has(i.id))
     if (fresh.length) {
@@ -228,10 +262,8 @@ export default function References({ organizationId }: { organizationId: string 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 16 }}>
         {shown.map((item) => (
           <div key={item.id} style={{ border: `2px solid ${item.verdict === "like" ? BLUE : "#dc2626"}`, borderRadius: 14, overflow: "hidden" }}>
-            {item.kind === "image" && signed[item.id] && <img src={signed[item.id]} alt={item.title} style={{ width: "100%", height: 180, objectFit: "cover", display: "block" }} />}
-            {item.kind === "video" && signed[item.id] && <video src={signed[item.id]} controls preload="metadata" style={{ width: "100%", height: 180, objectFit: "cover", display: "block", background: "#000" }} />}
-            {item.thumbnail && <img src={item.thumbnail} alt={item.title} loading="lazy" style={{ width: "100%", height: 180, objectFit: "cover", display: "block" }} />}
-            {item.kind === "link" && !item.thumbnail && (
+            <RefPreview item={item} signedUrl={signed[item.id]} />
+            {item.kind === "link" && !item.thumbnail && !item.animated && (
               <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "flex", height: 180, alignItems: "center", justifyContent: "center", background: BLUE, color: "#fff", fontWeight: 800, fontSize: 20, textDecoration: "none", padding: 16, textAlign: "center" }}>
                 {hostOf(item.url)} ↗
               </a>
