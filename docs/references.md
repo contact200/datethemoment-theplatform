@@ -31,3 +31,13 @@ Headers: `Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY`, `apikey: <same>`.
 Same GET with service-role key; likes steer composition/effects/pacing,
 hates are anti-patterns to reject renders against. Seed entry: Behance
 football motion graphics search (Like, 2026-12-28).
+
+## Pending approval training + rendering wiring
+
+Seeded/daily-scraped entries land `status: "pending"` with style `tags`.
+One tap in References: Approve (`status:"approved"`, verdict like) or
+Reject (`status:"rejected"`, verdict hate, excluded). Only approved steer
+renders. `src/lib/tasteProfile.ts` derives the profile (approved tag
+frequencies = techniques/colors/compositions, rejected tags = avoid,
+approved URLs/notes) and Photos 2 Reels passes it as `taste_profile` in
+engine dispatch notes; the motion engine weights effect selection by it.

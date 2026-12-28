@@ -22,6 +22,9 @@ export type ReferenceItem = {
   storage_path: string // bucket path for uploads; "" for links
   title: string
   verdict: "like" | "hate"
+  status?: "pending" | "approved" | "rejected"
+  tags?: string[]
+  thumbnail?: string
   note: string
   source: "platform" | "daily-scrape" | "seed"
   organization_id: string
@@ -41,6 +44,35 @@ const SEED: ReferenceItem = {
   created_at: "2026-12-28T20:43:00.000Z",
 }
 
+const PENDING_SEEDS: ReferenceItem[] = [
+  { id: "seed-pending-1", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/4a50ff230989091.Y3JvcCwxMTk0LDkzNCwxMDMsMA.png", title: "Betano X Bayern Munich", verdict: "like", status: "pending", tags: ["hero-cutout", "club-color-field", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-2", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/7c53f6117057429.Y3JvcCw5OTUsNzc4LDQ2MywxNTA.jpg", title: "ESPN Monday Night Football", verdict: "like", status: "pending", tags: ["dark-base", "saturated-accent", "light-streaks", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-3", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/9a3d59123094301.Y3JvcCwxMDc5LDg0NCwyMjcsMA.jpg", title: "Magma Obsidian", verdict: "like", status: "pending", tags: ["dark-base", "glow", "particles"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-4", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/cfa7df252610443.Y3JvcCwxMzgwLDEwODAsMjQyLDA.png", title: "Teaser Ederson Sele\u00e7\u00e3o Brasileira", verdict: "like", status: "pending", tags: ["hero-cutout", "club-color-field", "cinematic-buildup"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-5", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/6705c761861107.Y3JvcCwxMzgwLDEwODAsMjcwLDA.jpg", title: "Premier League TV Experience", verdict: "like", status: "pending", tags: ["broadcast", "layered-depth", "hud-brackets"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-6", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/afc0ad191975273.Y3JvcCwxMzE3LDEwMzAsMjY3LDE2.png", title: "INTER / Chinese New Year", verdict: "like", status: "pending", tags: ["club-color-field", "hero-cutout", "particles"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-7", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/f3d1e3180353801.Y3JvcCwxNzAyLDEzMzIsMzI4LDA.png", title: "Match Day", verdict: "like", status: "pending", tags: ["editorial-layout", "hero-cutout", "outlined-numbers"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-8", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/c1cd25233457661.Y3JvcCwyNzMwLDIxMzYsMTU1LDA.png", title: "Football advertising", verdict: "like", status: "pending", tags: ["full-bleed", "action-trails", "saturated-accent"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-9", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/e668fc112257345.Y3JvcCwxMzgwLDEwODAsNzEsMA.png", title: "Movistar+ football reel", verdict: "like", status: "pending", tags: ["broadcast", "rhythmic-cuts", "layered-depth"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-10", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/b039f5211690711.Y3JvcCwxMzgwLDEwODAsMjI1LDA.png", title: "Football Animation Video", verdict: "like", status: "pending", tags: ["object-transition", "speed-lines", "hero-cutout"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-11", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/9ae21f237687599.Y3JvcCwyMTYwLDE2ODksMCwzMjY.jpg", title: "Football animation", verdict: "like", status: "pending", tags: ["parallax", "hero-cutout", "club-color-field"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-12", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/9666ee155719735.Y3JvcCwxMzgwLDEwODAsMjcwLDA.jpg", title: "Portugal Football Observatory", verdict: "like", status: "pending", tags: ["editorial-layout", "clean", "hud-brackets"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-13", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/ef35c5171659531.Y3JvcCwxMDgsNjMyLDAsMA.jpg", title: "FIFA World Cup Qatar motion graphic", verdict: "like", status: "pending", tags: ["broadcast", "crest-payoff", "particles"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-14", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/5fbb9c126463077.Y3JvcCwxMzgwLDEwODAsMjkwLDA.png", title: "Liverpool vs Juventus", verdict: "like", status: "pending", tags: ["split-panels", "hero-cutout", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-15", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/f11cbf211537947.Y3JvcCwxMDgwLDg0NCwwLDExNw.png", title: "Brasileir\u00e3o Betano score animation", verdict: "like", status: "pending", tags: ["broadcast", "bars-stripes", "saturated-accent"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-16", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/27bdf1148435811.Y3JvcCwxMTgzLDkyNiw1MzksMTE0MA.png", title: "Football Trainer ad", verdict: "like", status: "pending", tags: ["hero-cutout", "full-bleed", "action-trails"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-17", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/d4d417208218827.Y3JvcCw4OTQsNzAwLDI1Miww.jpg", title: "Morocco Football outro", verdict: "like", status: "pending", tags: ["crest-payoff", "club-color-field", "glow"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-18", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/42f17d215303143.Y3JvcCwxMDg2LDg1MCwyLDA.png", title: "International Football Tournament edit", verdict: "like", status: "pending", tags: ["rhythmic-cuts", "freeze-explosion", "particles"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-19", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/a82280125873837.Y3JvcCw4MDgsNjMyLDAsMA.jpg", title: "Florence Logo Animation", verdict: "like", status: "pending", tags: ["crest-payoff", "clean", "cinematic-buildup"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-20", kind: "link", url: "https://www.behance.net/search/projects/football%20motion%20graphics%20after%20effects", storage_path: "", thumbnail: "https://mir-s3-cdn-cf.behance.net/projects/404/235c06156876197.Y3JvcCwxMDgwLDg0NCwwLDc1MQ.jpg", title: "Yugoslavia football graphic", verdict: "like", status: "pending", tags: ["grain", "editorial-layout", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-21", kind: "link", url: "https://www.behance.net/search/projects/stadium%20graphics", storage_path: "", thumbnail: "", title: "GALACTIK STADIUM (stadium graphics)", verdict: "like", status: "pending", tags: ["stadium", "dark-base", "glow"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-22", kind: "link", url: "https://www.behance.net/search/projects/stadium%20graphics", storage_path: "", thumbnail: "", title: "Rangers FC (stadium graphics)", verdict: "like", status: "pending", tags: ["club-color-field", "crest-payoff", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-23", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "SportGraphics matchday (Remotion)", verdict: "like", status: "pending", tags: ["editorial-layout", "club-color-field", "broadcast"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-24", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Submagic viral shorts (Remotion)", verdict: "like", status: "pending", tags: ["rhythmic-cuts", "punch-in", "sfx"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-25", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Fluidmotion animated backgrounds (Remotion)", verdict: "like", status: "pending", tags: ["gradient-field", "particles", "cinematic-buildup"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+  { id: "seed-pending-26", kind: "link", url: "https://remotion.dev/showcase", storage_path: "", thumbnail: "", title: "Banger Show music visuals (Remotion)", verdict: "like", status: "pending", tags: ["music-driven", "strobe-editorial", "dark-base"], note: "", source: "seed", organization_id: "", created_at: "2026-12-28T20:46:00.000Z" },
+]
+
 function hostOf(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, "") } catch { return "link" }
 }
@@ -51,7 +83,7 @@ export default function References({ organizationId }: { organizationId: string 
   const [url, setUrl] = useState("")
   const [note, setNote] = useState("")
   const [verdict, setVerdict] = useState<"like" | "hate">("like")
-  const [filter, setFilter] = useState<"all" | "like" | "hate">("all")
+  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending")
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   const [userId, setUserId] = useState("")
@@ -78,9 +110,11 @@ export default function References({ organizationId }: { organizationId: string 
     if (!error && data) {
       try { list = (JSON.parse(await data.text()).references ?? []) as ReferenceItem[] } catch { list = [] }
     }
-    if (!list.length) {
-      list = [SEED]
-      try { await save(list, uid) } catch { /* seed shows even if first write fails */ }
+    const have = new Set(list.map((i) => i.id))
+    const fresh = [SEED, ...PENDING_SEEDS].filter((i) => !have.has(i.id))
+    if (fresh.length) {
+      list = [...list, ...fresh]
+      try { await save(list, uid) } catch { /* seeds show even if first write fails */ }
     }
     setItems(list)
     const uploads = list.filter((i) => i.storage_path)
@@ -137,6 +171,13 @@ export default function References({ organizationId }: { organizationId: string 
     } catch (e) { setStatus(e instanceof Error ? e.message : "Upload failed.") } finally { setBusy(false) }
   }
 
+  async function decide(item: ReferenceItem, status: "approved" | "rejected") {
+    const next = items.map((i) => i.id === item.id ? { ...i, status, verdict: (status === "approved" ? "like" : "hate") as "like" | "hate" } : i)
+    setItems(next)
+    try { await save(next, userId); setStatus(status === "approved" ? "Approved — this now steers renders." : "Rejected — excluded from renders.") }
+    catch (e) { setStatus(e instanceof Error ? e.message : "Save failed.") }
+  }
+
   async function remove(item: ReferenceItem) {
     setBusy(true)
     try {
@@ -147,8 +188,9 @@ export default function References({ organizationId }: { organizationId: string 
     } catch (e) { setStatus(e instanceof Error ? e.message : "Delete failed.") } finally { setBusy(false) }
   }
 
-  const shown = items.filter((i) => filter === "all" || i.verdict === filter)
-  const likes = items.filter((i) => i.verdict === "like").length
+  const shown = items.filter((i) => filter === "all" ? true : (i.status ?? "approved") === filter)
+  const likes = items.filter((i) => (i.status ?? "approved") === "approved").length
+  const pending = items.filter((i) => i.status === "pending").length
   const btn = (active: boolean): React.CSSProperties => ({
     background: active ? BLUE : "#fff", color: active ? "#fff" : BLUE,
     border: `2px solid ${BLUE}`, borderRadius: 12, padding: "12px 20px",
@@ -158,7 +200,7 @@ export default function References({ organizationId }: { organizationId: string 
   return (
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
       <h2 style={{ marginTop: 0 }}>References</h2>
-      <p style={{ opacity: .85 }}>Show the platform what you like — and what you hate. Every reference teaches the engine your taste, so renders get approved against this library, not by you watching every cut. {likes} Like · {items.length - likes} Hate</p>
+      <p style={{ opacity: .85 }}>Show the platform what you like — and what you hate. Every reference teaches the engine your taste, so renders get approved against this library, not by you watching every cut. {pending} waiting for your tap · {likes} approved steering renders</p>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" style={btn(verdict === "like")} onClick={() => setVerdict("like")}>Like</button>
@@ -176,9 +218,9 @@ export default function References({ organizationId }: { organizationId: string 
       {status && <p role="status">{status}</p>}
 
       <div style={{ display: "flex", gap: 10, margin: "18px 0 12px", flexWrap: "wrap" }}>
-        {(["all", "like", "hate"] as const).map((f) => (
+        {(["pending", "approved", "rejected", "all"] as const).map((f) => (
           <button key={f} type="button" style={btn(filter === f)} onClick={() => setFilter(f)}>
-            {f === "all" ? `All (${items.length})` : f === "like" ? `Like (${likes})` : `Hate (${items.length - likes})`}
+            {f === "all" ? `All (${items.length})` : f === "pending" ? `Approve these (${pending})` : f === "approved" ? `Approved (${likes})` : `Rejected (${items.filter((i) => i.status === "rejected").length})`}
           </button>
         ))}
       </div>
@@ -188,17 +230,22 @@ export default function References({ organizationId }: { organizationId: string 
           <div key={item.id} style={{ border: `2px solid ${item.verdict === "like" ? BLUE : "#dc2626"}`, borderRadius: 14, overflow: "hidden" }}>
             {item.kind === "image" && signed[item.id] && <img src={signed[item.id]} alt={item.title} style={{ width: "100%", height: 180, objectFit: "cover", display: "block" }} />}
             {item.kind === "video" && signed[item.id] && <video src={signed[item.id]} controls preload="metadata" style={{ width: "100%", height: 180, objectFit: "cover", display: "block", background: "#000" }} />}
-            {item.kind === "link" && (
+            {item.thumbnail && <img src={item.thumbnail} alt={item.title} loading="lazy" style={{ width: "100%", height: 180, objectFit: "cover", display: "block" }} />}
+            {item.kind === "link" && !item.thumbnail && (
               <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "flex", height: 180, alignItems: "center", justifyContent: "center", background: BLUE, color: "#fff", fontWeight: 800, fontSize: 20, textDecoration: "none", padding: 16, textAlign: "center" }}>
                 {hostOf(item.url)} ↗
               </a>
             )}
             <div style={{ padding: 14 }}>
-              <strong>{item.verdict === "like" ? "Like" : "Hate"}</strong>
+              <strong>{item.status === "pending" ? "Pending" : item.status === "rejected" ? "Rejected" : "Approved"}</strong>{item.tags?.length ? <div style={{ opacity: .8, fontSize: 13 }}>{item.tags.join(" · ")}</div> : null}
               <div style={{ wordBreak: "break-word", margin: "6px 0" }}>{item.title}</div>
               {item.note && <p style={{ opacity: .85, margin: "6px 0" }}>{item.note}</p>}
               <small style={{ opacity: .7 }}>{item.source} · {new Date(item.created_at).toLocaleDateString()}</small>
-              <div style={{ marginTop: 10 }}>
+              <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {item.status === "pending" && <>
+                  <button type="button" onClick={() => void decide(item, "approved")} style={{ background: BLUE, color: "#fff", border: "none", borderRadius: 10, padding: "12px 20px", fontWeight: 800, fontSize: 16, cursor: "pointer" }}>Approve</button>
+                  <button type="button" onClick={() => void decide(item, "rejected")} style={{ background: "#dc2626", color: "#fff", border: "none", borderRadius: 10, padding: "12px 20px", fontWeight: 800, fontSize: 16, cursor: "pointer" }}>Reject</button>
+                </>}
                 <button type="button" disabled={busy} onClick={() => void remove(item)}
                   style={{ background: "#dc2626", color: "#fff", border: "none", borderRadius: 10, padding: "10px 18px", fontWeight: 800, cursor: "pointer" }}>Delete</button>
               </div>
