@@ -370,7 +370,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   const holdRef = useRef<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [token, setToken] = useState<string | null>(null)
-  const [triedToken, setTriedToken] = useState(false); const [embed, setEmbed] = useState(false); const [failed, setFailed] = useState(false); const intentRef = useRef(false)
+  const [triedToken, setTriedToken] = useState(false); const [embed, setEmbed] = useState(false); const intentRef = useRef(false)
   const start = num(section.start_s)
   const end = num(section.end_s)
   const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&acknowledgeAbuse=true&access_token=" + token : null
@@ -410,7 +410,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
       timerRef.current = window.setInterval(jump, 800)
     }
   }
-  function handleError() { if (section.overview_url) return; if (triedToken) { if (intentRef.current) setEmbed(true); return; } setFailed(true); if (intentRef.current) void fetchToken() } async function fetchToken() {
+  function handleError() { if (section.overview_url) return; if (triedToken) { if (intentRef.current) setEmbed(true); return; } if (intentRef.current) void fetchToken() } async function fetchToken() {
     if (triedToken || section.overview_url) return
     setTriedToken(true); window.setTimeout(() => { if (intentRef.current && (videoRef.current?.readyState ?? 0) < 2) setEmbed(true) }, 8000)
     try {
