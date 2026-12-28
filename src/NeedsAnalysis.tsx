@@ -143,6 +143,8 @@ export default function NeedsAnalysis() {
   const [saveError, setSaveError] = useState("")
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState<Set<string>>(new Set())
+  const [confirmApprove, setConfirmApprove] = useState<string | null>(null)
+  const [approving, setApproving] = useState<{ done: number; total: number } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -200,6 +202,19 @@ export default function NeedsAnalysis() {
     }
   }
 
+  async function approveAll(targets: Section[]) {
+    if (!targets.length || approving) return
+    setConfirmApprove(null)
+    setApproving({ done: 0, total: targets.length })
+    let done = 0
+    for (const target of targets) {
+      await passSection(target, { setSections, setSaving, setSaveError })
+      done += 1
+      setApproving({ done, total: targets.length })
+    }
+    setApproving(null)
+  }
+
   return <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 60px" }} onKeyDown={(e) => reviewKeyDown(e, sections, (s) => void applyVerdict([s], 0), (s) => void passSection(s, { setSections, setSaving, setSaveError }))}>
     <div className="pl-kicker">NEEDS ANALYSIS</div>
     {loading && <p>Loading sections…</p>}
@@ -211,6 +226,15 @@ export default function NeedsAnalysis() {
       <div style={{ height: 8, borderRadius: 4, background: "rgba(127,127,127,.25)", overflow: "hidden", marginBottom: 22 }}>
         <div style={{ height: "100%", width: `${pct}%`, background: "#c9f072", transition: "width .3s" }} />
       </div>
+      {sections.length > 0 && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
+        {confirmApprove === "all" ? <>
+          <span>Approve all {sections.length} sections? Each is sent for re-analysis.</span>
+          <button className="pl-btn" onClick={() => void approveAll([...sections])}>Confirm approve all</button>
+          <button className="pl-btn pl-btn--ghost" onClick={() => setConfirmApprove(null)}>Cancel</button>
+        </> : <button className="pl-btn" disabled={!!approving} onClick={() => setConfirmApprove("all")}>
+          {approving ? `Approving ${approving.done}/${approving.total}…` : `Approve all (${sections.length})`}
+        </button>}
+      </div>}
       {saveError && <p role="alert" style={{ marginBottom: 14 }}>{saveError}</p>}<p style={{ opacity: .65, fontSize: 13, marginBottom: 14 }}>Hover a tile to watch its overview (press and hold on touch) · P pass · F fail · ↑ ↓ move between sections</p>
       {sections.length === 0 && <p>All caught up — nothing waiting on analysis.</p>}
       {groups.map(g => <div key={g.fileId} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, marginBottom: 12, overflow: "hidden" }}>
@@ -220,6 +244,14 @@ export default function NeedsAnalysis() {
           </button>
           <span style={{ opacity: .7 }}>{g.secs.length} sections · {clock(g.seconds)}</span>
           <span style={{ flex: 1 }} />
+          {confirmApprove === g.fileId ? <>
+            <span>Approve {g.secs.length}?</span>
+            <button onClick={() => void approveAll([...g.secs])} style={{ background: "#c9f072", border: "none", color: "#1a1a1a", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit", fontWeight: 700 }}>Confirm</button>
+            <button onClick={() => setConfirmApprove(null)} style={{ background: "none", border: "1px solid rgba(127,127,127,.45)", color: "inherit", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit" }}>Cancel</button>
+          </> : <button onClick={() => setConfirmApprove(g.fileId)} disabled={!!approving}
+            style={{ background: "#c9f072", border: "none", color: "#1a1a1a", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit", fontWeight: 700 }}>
+            Approve all ({g.secs.length})
+          </button>}
           <button onClick={() => void applyVerdict(g.secs, 0)} disabled={g.secs.some(s => saving.has(s.id))}
             style={{ background: "none", border: "1px solid rgba(127,127,127,.45)", color: "inherit", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit" }}>
             Reject all
@@ -343,7 +375,7 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   const end = num(section.end_s)
   const directUrl = "https://drive.google.com/uc?export=download&confirm=t&id=" + section.drive_file_id
   const authedUrl = token ? "https://www.googleapis.com/drive/v3/files/" + section.drive_file_id + "?alt=media&acknowledgeAbuse=true&access_token=" + token : null
-  const src = section.overview_url || authedUrl || directUrl
+  const src = section.overview_url || authedUrl || undefined
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearInterval(timerRef.current)
@@ -367,15 +399,17 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
     if (!v || timerRef.current !== null) return
     const samples = overviewSamples(section)
     let index = 0
-    intentRef.current = true; if (failed && !triedToken && !section.overview_url) void fetchToken(); setPlaying(true)
+    intentRef.current = true; setPlaying(true); if (!section.overview_url && !token) setEmbed(true)
     v.muted = true
     const jump = () => {
       const el = videoRef.current; if (!el) return; if (!section.overview_url && el.readyState > 0) el.currentTime = samples[index % samples.length]
       index += 1; if (el.paused) void el.play().catch(() => undefined)
     }
-    jump()
-    void v.play().catch(() => undefined)
-    timerRef.current = window.setInterval(jump, 800)
+    if (section.overview_url || token) {
+      jump()
+      void v.play().catch(() => undefined)
+      timerRef.current = window.setInterval(jump, 800)
+    }
   }
   function handleError() { if (section.overview_url) return; if (triedToken) { if (intentRef.current) setEmbed(true); return; } setFailed(true); if (intentRef.current) void fetchToken() } async function fetchToken() {
     if (triedToken || section.overview_url) return
@@ -412,14 +446,15 @@ let sharedDriveToken: Promise<string> | null = null; function driveTokenOnce(): 
   muted
   playsInline
   preload="metadata"
+  poster={`https://drive.google.com/thumbnail?id=${section.drive_file_id}&sz=w480`}
   onLoadedMetadata={(e) => {
     const v = e.currentTarget
-    v.currentTime = Math.min(start + 0.5, Math.max(start, end - 0.5))
+    if (src) v.currentTime = Math.min(start + 0.5, Math.max(start, end - 0.5))
   }}
   onError={() => void handleError()}
 style={{ display: "block", width: "100%", aspectRatio: "9 / 16", objectFit: "cover" }}
 />
-{embed && playing && <iframe title="Drive overview preview" src={`https://drive.google.com/file/d/${section.drive_file_id}/preview?autoplay=1&mute=1`} allow="autoplay" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none" }} />}<div style={{ position: "absolute", right: 6, bottom: 6, padding: "2px 6px", fontSize: 11, color: "#fff", background: "rgba(0,0,0,.75)", borderRadius: 6 }}>
+{embed && playing && !section.overview_url && !token && <iframe title="Drive overview preview" src={`https://drive.google.com/file/d/${section.drive_file_id}/preview?autoplay=1&mute=1`} allow="autoplay" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none" }} />}<div style={{ position: "absolute", right: 6, bottom: 6, padding: "2px 6px", fontSize: 11, color: "#fff", background: "rgba(0,0,0,.75)", borderRadius: 6 }}>
 {playing ? "Playing" : clock(end - start)}
 </div>
 </div>
