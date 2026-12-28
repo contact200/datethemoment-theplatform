@@ -22,7 +22,7 @@ export default function PhotoReels() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploads, setUploads] = useState<File[]>([])
 
-  const urlList = urls.split(/[\s,]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u)).slice(0, 20)
+  const urlList = urls.split(/[\s,]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u)).slice(0, 100)
   const total = drive.length + uploads.length + urlList.length
 
   useEffect(() => {
@@ -93,7 +93,7 @@ export default function PhotoReels() {
           {busy ? "Creating..." : "Create reel"}
         </button>
       </div>
-      <textarea aria-label="Photo URLs" placeholder="…or paste photo URLs, one per line" value={urls} onChange={(e) => setUrls(e.target.value)} rows={3} style={{ width: "100%", marginTop: 14, borderRadius: 12, padding: 12 }} />
+      <textarea aria-label="Photo URLs" placeholder="…or paste photo URLs, one per line (up to 100)" value={urls} onChange={(e) => setUrls(e.target.value)} rows={3} style={{ width: "100%", marginTop: 14, borderRadius: 12, padding: 12 }} />
       {total > 0 && <p>{total} photo(s) ready{drive.length ? ` · ${drive.length} Drive` : ""}{uploads.length ? ` · ${uploads.length} upload` : ""}{urlList.length ? ` · ${urlList.length} URL` : ""}</p>}
       {status && <p role="status">{status}</p>}
       {batch && (ready
