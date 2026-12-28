@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { supabase, configured } from "./lib/supabase"
 import { requestDriveAccessToken } from "./lib/drivePicker"
 
@@ -31,6 +31,9 @@ type Section = {
 const COLUMNS = "id,drive_file_id,source_index_id,section_index,start_s,end_s,duration_s,kind,speech_pct,word_count,speaker_count,loudness_lufs,silence_pct,black_pct,blur_score,sharpness_score,motion_score,face_count,people_count,orientation,width,height,confidence,measurement_source,passed_for_reanalysis,reanalysis_status,reanalysis_dispatched_at,passed_at,overview_url"
 const BASE_KEY = "dtm-needs-analysis-total"
 const PAGE = 1000
+// Buttons are NEVER grey (Mati 2026-12-28): high-contrast blue, always visible.
+const BTN = { background: "#2563eb", color: "#fff", border: "2px solid #2563eb", borderRadius: 10, padding: "10px 16px", font: "inherit", fontWeight: 800, cursor: "pointer" } as const
+const BTN_ALT = { background: "#fff", color: "#1d4ed8", border: "2px solid #2563eb", borderRadius: 10, padding: "10px 16px", font: "inherit", fontWeight: 800, cursor: "pointer" } as const
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0))
 const clock = (v: unknown) => { const s = Math.max(0, Math.round(num(v))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` }
@@ -107,7 +110,7 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 8, alignItems: "center" }}>
         {mode === "stream" ? (
           <button
-            className="pl-btn pl-btn--ghost"
+            style={BTN_ALT}
             onClick={() => {
               const v = videoRef.current
               if (!v) return
@@ -120,7 +123,7 @@ function SectionPreview({ section, fileName }: { section: Section; fileName?: st
         ) : (
           <>
             <span>Direct playback failed — playing in Drive. Seek to {clock(start)}.</span>
-            <button className="pl-btn pl-btn--ghost" disabled={connecting} onClick={connectDrive}>
+            <button style={BTN_ALT} disabled={connecting} onClick={connectDrive}>
               {connecting ? "Connecting…" : "Try with Drive sign-in"}
             </button>
             {tokenError && <span role="alert">{tokenError}</span>}
@@ -141,7 +144,8 @@ export default function NeedsAnalysis() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [saveError, setSaveError] = useState("")
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [visibleCount, setVisibleCount] = useState(72)
   const [saving, setSaving] = useState<Set<string>>(new Set())
   const [confirmApprove, setConfirmApprove] = useState<string | null>(null)
   const [approving, setApproving] = useState<{ done: number; total: number } | null>(null)
@@ -164,28 +168,23 @@ export default function NeedsAnalysis() {
       if (base !== stored) localStorage.setItem(BASE_KEY, String(base))
       setTotal(base)
       setSections(rows)
-      if (rows.length) setOpen(new Set([rows[0].drive_file_id]))
       setLoading(false)
     })()
     return () => { live = false }
   }, [])
 
-  const groups = useMemo(() => {
-    const map = new Map<string, Section[]>()
-    for (const s of sections) { const a = map.get(s.drive_file_id); if (a) a.push(s); else map.set(s.drive_file_id, [s]) }
-    return [...map.entries()].map(([fileId, secs]) => ({
-      fileId,
-      secs: [...secs].sort((a, b) => num(a.start_s) - num(b.start_s)),
-      seconds: secs.reduce((a, s) => a + num(s.duration_s), 0),
-    }))
-  }, [sections])
-
+  useEffect(() => { setSelected(prev => new Set([...prev].filter(id => sections.some(s => s.id === id)))) }, [sections])
+  const selectedSections = sections.filter(s => selected.has(s.id))
   const reviewed = total - sections.length
   const pct = total ? Math.min(100, Math.round((reviewed / total) * 100)) : 0
 
 
-  function toggleGroup(fileId: string) {
-    setOpen(prev => { const n = new Set(prev); if (n.has(fileId)) n.delete(fileId); else n.add(fileId); return n })
+  const allSelected = sections.length > 0 && selected.size >= sections.length
+  function toggleSelect(id: string) {
+    setSelected(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
+  function toggleSelectAll() {
+    setSelected(allSelected ? new Set() : new Set(sections.map(s => s.id)))
   }
 
   async function applyVerdict(targets: Section[], code: number) {
@@ -224,47 +223,40 @@ export default function NeedsAnalysis() {
         {[["Reviewed", reviewed], ["Left", sections.length], ["Total", total]].map(([k, v]) => <div key={String(k)} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 18 }}><div style={{ fontSize: 32, fontWeight: 800 }}>{v}</div><div style={{ opacity: .7 }}>{k}</div></div>)}
       </div>
       <div style={{ height: 8, borderRadius: 4, background: "rgba(127,127,127,.25)", overflow: "hidden", marginBottom: 22 }}>
-        <div style={{ height: "100%", width: `${pct}%`, background: "#c9f072", transition: "width .3s" }} />
+        <div style={{ height: "100%", width: `${pct}%`, background: "#2563eb", transition: "width .3s" }} />
       </div>
       {sections.length > 0 && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
-        {confirmApprove === "all" ? <>
-          <span>Approve all {sections.length} sections? Each is sent for re-analysis.</span>
-          <button className="pl-btn" onClick={() => void approveAll([...sections])}>Confirm approve all</button>
-          <button className="pl-btn pl-btn--ghost" onClick={() => setConfirmApprove(null)}>Cancel</button>
-        </> : <button className="pl-btn" disabled={!!approving} onClick={() => setConfirmApprove("all")}>
-          {approving ? `Approving ${approving.done}/${approving.total}…` : `Approve all (${sections.length})`}
-        </button>}
+        <label style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer", fontWeight: 700 }}>
+          <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} style={{ width: 18, height: 18 }} />
+          Select all ({sections.length})
+        </label>
+        <span style={{ opacity: .7 }}>{selected.size} selected</span>
+        {confirmApprove ? <>
+          <span>Approve {confirmApprove === "all" ? sections.length : selectedSections.length} sections? Each is sent for re-analysis.</span>
+          <button style={BTN} onClick={() => void approveAll(confirmApprove === "all" ? [...sections] : [...selectedSections])}>Confirm approve</button>
+          <button style={BTN_ALT} onClick={() => setConfirmApprove(null)}>Cancel</button>
+        </> : <>
+          <button style={BTN} disabled={!!approving || selectedSections.length === 0} onClick={() => setConfirmApprove("selected")}>
+            {approving ? `Approving ${approving.done}/${approving.total}…` : `Approve selected (${selectedSections.length})`}
+          </button>
+          <button style={BTN} disabled={!!approving} onClick={() => setConfirmApprove("all")}>
+            Approve all ({sections.length})
+          </button>
+          <button style={BTN_ALT} disabled={!!approving || selectedSections.length === 0} onClick={() => void applyVerdict(selectedSections, 0)}>
+            Reject selected
+          </button>
+        </>}
       </div>}
-      {saveError && <p role="alert" style={{ marginBottom: 14 }}>{saveError}</p>}<p style={{ opacity: .65, fontSize: 13, marginBottom: 14 }}>Hover a tile to watch its overview (press and hold on touch) · P pass · F fail · ↑ ↓ move between sections</p>
+      {saveError && <p role="alert" style={{ marginBottom: 14 }}>{saveError}</p>}
+      <p style={{ opacity: .65, fontSize: 13, marginBottom: 14 }}>Hover a tile to watch its overview (press and hold on touch) · P pass · F fail · ↑ ↓ move between sections</p>
       {sections.length === 0 && <p>All caught up — nothing waiting on analysis.</p>}
-      {groups.map(g => <div key={g.fileId} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, marginBottom: 12, overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: "wrap" }}>
-          <button onClick={() => toggleGroup(g.fileId)} style={{ background: "none", border: "none", color: "inherit", font: "inherit", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "left" }}>
-            {open.has(g.fileId) ? "▾" : "▸"} <span title={g.fileId}>{g.fileId.length > 26 ? `${g.fileId.slice(0, 14)}…${g.fileId.slice(-8)}` : g.fileId}</span>
-          </button>
-          <span style={{ opacity: .7 }}>{g.secs.length} sections · {clock(g.seconds)}</span>
-          <span style={{ flex: 1 }} />
-          {confirmApprove === g.fileId ? <>
-            <span>Approve {g.secs.length}?</span>
-            <button onClick={() => void approveAll([...g.secs])} style={{ background: "#c9f072", border: "none", color: "#1a1a1a", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit", fontWeight: 700 }}>Confirm</button>
-            <button onClick={() => setConfirmApprove(null)} style={{ background: "none", border: "1px solid rgba(127,127,127,.45)", color: "inherit", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit" }}>Cancel</button>
-          </> : <button onClick={() => setConfirmApprove(g.fileId)} disabled={!!approving}
-            style={{ background: "#c9f072", border: "none", color: "#1a1a1a", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit", fontWeight: 700 }}>
-            Approve all ({g.secs.length})
-          </button>}
-          <button onClick={() => void applyVerdict(g.secs, 0)} disabled={g.secs.some(s => saving.has(s.id))}
-            style={{ background: "none", border: "1px solid rgba(127,127,127,.45)", color: "inherit", borderRadius: 999, padding: "6px 12px", cursor: "pointer", font: "inherit" }}>
-            Reject all
-          </button>
-        </div>
-        {open.has(g.fileId) && <div style={{ borderTop: "1px solid rgba(127,127,127,.25)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14, padding: 16 }}>
-          {g.secs.map(s => {
-            return <div key={s.id} style={{ display: "contents" }}>
-                                <VerdictControls section={s} busy={saving.has(s.id)} previewId={previewId} onTogglePreview={() => setPreviewId(previewId === s.id ? null : s.id)} onFail={() => void applyVerdict([s], 0)} onPass={() => void passSection(s, { setSections, setSaving, setSaveError })} />{previewId === s.id && <div style={{ gridColumn: "1 / -1" }}><SectionPreview section={s} /></div>}
-            </div>
-          })}
-        </div>}
-      </div>)}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14 }}>
+        {sections.slice(0, visibleCount).map(s => <div key={s.id} style={{ display: "contents" }}>
+          <VerdictControls section={s} busy={saving.has(s.id)} previewId={previewId} selected={selected.has(s.id)} onToggleSelect={() => toggleSelect(s.id)} onTogglePreview={() => setPreviewId(previewId === s.id ? null : s.id)} onFail={() => void applyVerdict([s], 0)} onPass={() => void passSection(s, { setSections, setSaving, setSaveError })} />
+          {previewId === s.id && <div style={{ gridColumn: "1 / -1" }}><SectionPreview section={s} /></div>}
+        </div>)}
+      </div>
+      {visibleCount < sections.length && <button style={{ ...BTN_ALT, marginTop: 18 }} onClick={() => setVisibleCount(c => c + 72)}>Show more ({sections.length - visibleCount} more)</button>}
     </>}
   </section>
 }
@@ -460,15 +452,18 @@ style={{ display: "block", width: "100%", aspectRatio: "9 / 16", objectFit: "cov
   )
   }
 
-function VerdictControls({ section, busy, previewId, onTogglePreview, onFail, onPass }: { section: Section; busy: boolean; previewId: string | null; onTogglePreview: () => void; onFail: () => void; onPass: () => void }) {
+function VerdictControls({ section, busy, previewId, selected, onToggleSelect, onTogglePreview, onFail, onPass }: { section: Section; busy: boolean; previewId: string | null; selected: boolean; onToggleSelect: () => void; onTogglePreview: () => void; onFail: () => void; onPass: () => void }) {
   const open = previewId === section.id
   return (
-    <div className="na-tile" style={{ position: "relative", outline: open ? "2px solid #c9f072" : "none", borderRadius: 10 }}>
+    <div className="na-tile" style={{ position: "relative", outline: selected || open ? "3px solid #2563eb" : "none", borderRadius: 10 }}>
       <div style={{ position: "relative" }}><OverviewPreview section={section} onTogglePreview={onTogglePreview} />
+        <label aria-label="Select this section" style={{ position: "absolute", top: 8, left: 8, zIndex: 2, display: "flex", padding: 6, borderRadius: 8, background: "rgba(0,0,0,.65)", cursor: "pointer" }} onClick={e => e.stopPropagation()}>
+          <input type="checkbox" checked={selected} onChange={onToggleSelect} style={{ width: 20, height: 20, margin: 0 }} />
+        </label>
         <style>{".na-tile .na-verdict{opacity:0;transition:opacity .15s}.na-tile:hover .na-verdict,.na-tile:focus-within .na-verdict{opacity:1}@media (hover:none){.na-tile .na-verdict{opacity:1}}"}</style>
       <div className="na-verdict" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 10px 10px", display: "flex", gap: 8, background: "linear-gradient(transparent, rgba(0,0,0,.75))", borderRadius: "0 0 10px 10px" }}>
-        <button type="button" data-pass-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onPass() }} aria-label="Pass this section for re-analysis" style={{ flex: 1, background: "#c9f072", color: "#1a1a1a", border: "none", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Pass</button>
-        <button type="button" data-fail-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onFail() }} aria-label="Fail (reject) this section" style={{ flex: 1, background: "rgba(0,0,0,.55)", color: "#fff", border: "1px solid rgba(255,255,255,.6)", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Fail</button>
+        <button type="button" data-pass-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onPass() }} aria-label="Pass this section for re-analysis" style={{ flex: 1, background: "#2563eb", color: "#fff", border: "none", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Pass</button>
+        <button type="button" data-fail-btn="true" data-section-id={section.id} disabled={busy} onClick={(e) => { e.stopPropagation(); onFail() }} aria-label="Fail (reject) this section" style={{ flex: 1, background: "#dc2626", color: "#fff", border: "2px solid #dc2626", borderRadius: 10, padding: "10px 12px", font: "inherit", fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>Fail</button>
       </div>
     </div>
     <div style={{ fontSize: 12, opacity: .75, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{clock(section.start_s)}–{clock(section.end_s)}</div>
