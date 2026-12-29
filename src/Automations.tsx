@@ -25,6 +25,8 @@ export default function Automations() {
   const [ready, setReady] = useState<Record<string, string[]>>({});
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
   const [inactiveOpen, setInactiveOpen] = useState(false);
+  const [gensOpen, setGensOpen] = useState(() => { try { return localStorage.getItem("dtm-generations-open") === "1"; } catch { return false; } });
+  const showGens = (open: boolean) => { setGensOpen(open); try { localStorage.setItem("dtm-generations-open", open ? "1" : "0"); } catch { /* not remembered */ } };
   const [now, setNow] = useState(() => Date.now());
   const [unindexed, setUnindexed] = useState<string[]>([]);
   const [status, setStatus] = useState("Loading...");
@@ -213,7 +215,7 @@ export default function Automations() {
         {rendering.length > 0 && <span className="auto-pill is-busy">Rendering now</span>}
       </div>
 
-      <Stats items={[
+      <Stats compact items={[
         auto.enabled
           ? { label: "Next run", strong: true, value: untilNext === null ? "Not set" : untilNext <= 0 ? "Starting" : countdown(untilNext), note: auto.next_run_at ? <>at <When at={auto.next_run_at} /></> : undefined }
           : { label: "Next run", value: "Paused", note: "Press Start to turn the timer on" },
@@ -279,8 +281,9 @@ export default function Automations() {
         {auto.footage.length > 0 && <details className="auto-fold" style={{ marginTop: 0 }}><summary>Show files</summary><ul>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not ready yet)" : ""}</li>)}</ul></details>}
       </section>
 
-      <section className="auto-section">
-        <header><h3>Generations</h3><span className="auto-count">{videoCount} finished</span></header>
+      <details className="auto-fold auto-gens" open={gensOpen} onToggle={(e) => showGens(e.currentTarget.open)}>
+        <summary>Generations <span className="auto-count">{videoCount} finished{rendering.length ? `, ${rendering.length} rendering` : ""}</span></summary>
+        {gensOpen && <div>
         {!runs.length && <p className="auto-hint">Nothing here yet. Add footage, then press Start or Run now.</p>}
         <div className="auto-grid">
           {rendering.map((run) => (
@@ -313,7 +316,8 @@ export default function Automations() {
             </div>
           ))}
         </div></details>}
-      </section>
+        </div>}
+      </details>
     </div>
   );
 }

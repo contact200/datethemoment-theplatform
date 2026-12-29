@@ -40,6 +40,7 @@ a.btn{display:inline-flex;align-items:center;border:1px solid;text-decoration:no
 .auto-fold ul{list-style:none;max-height:320px;overflow:auto;display:grid;gap:8px;font-size:15px}
 .auto-fold .auto-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
 .auto-fold .auto-thumb{aspect-ratio:1}
+.auto-gens{margin-top:40px}.auto-gens>div>.auto-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.auto-gens>div>.auto-grid .auto-thumb{aspect-ratio:4/5}
 .auto-actions{display:flex;gap:10px;flex-wrap:wrap}
 .auto-review{width:100%}.auto-review>summary{cursor:pointer;font-weight:700;font-size:15px;padding:8px 0}
 .auto-fail{padding:12px 0;border-top:1px solid #283d44;display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center}
@@ -60,4 +61,5 @@ html.dtm-light .auto .btn.is-danger{color:#a1222d;border-color:#c9666f}
 html.dtm-light .auto .btn.is-danger:hover:not(:disabled){background:#fdecee}
 html.dtm-light .auto-thumb-empty{background:#eef3f0;color:#4c635b}
 @media(max-width:550px){.auto-grid{grid-template-columns:1fr 1fr;gap:12px}.auto-fold .auto-grid{grid-template-columns:1fr 1fr}.auto-body{padding:12px}.auto .btn{padding:10px 14px}}
+@media(max-width:550px){.auto-gens>div>.auto-grid{grid-template-columns:1fr 1fr}.auto-fold>div{padding:4px 12px 14px}}
 @media(prefers-reduced-motion:reduce){.auto-card.is-on{animation:none}}
