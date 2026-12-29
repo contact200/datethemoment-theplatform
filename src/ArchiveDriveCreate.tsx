@@ -2,6 +2,10 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
 import UploadCreate from "./UploadCreate";
 
+export function fmtDateTime(v: string | number) { const d = new Date(v); const date = d.toLocaleDateString("en-US", { month: "long", day: "2-digit", year: "numeric" }); const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); return date + " · " + time; }
+export function WorkingSpinner({ label = "Working…" }: { label?: string }) { return <div className="dtm-working" role="status" aria-live="polite"><span className="dtm-spinner" aria-hidden="true" /><span>{label}</span></div>; }
+
+
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
 import { ensureIndexed, failedNotice } from "./lib/autoIndex";
@@ -188,7 +192,7 @@ export default function ArchiveDriveCreate() {
     let sentFiles = state.files
     let ensured: { indexed: { id: string; name: string }[]; failed: { id: string; name: string; reason: string }[] } = { indexed: state.files, failed: [] }
     if (sentTemplate !== "adobe_moodboard" && !sentTemplate.startsWith("moodboard_")) {
-      setState({ busy: true, status: "Checking indexing…" })
+      setState({ busy: true, status: "Working…" })
       ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
       if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
       if (!ensured.indexed.length) { setState({ busy: false }); return }
@@ -215,7 +219,7 @@ export default function ArchiveDriveCreate() {
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering every version. Previews appear below as they finish." : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering from the chosen files only. The preview appears below when it finishes. Diagnostic mode: nothing will be sent to Telegram." : "Rendering from the chosen files only. The preview appears below when it finishes, and it will also arrive in Telegram for review.")) })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering…" : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering…" : "Rendering…")) })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -239,8 +243,8 @@ export default function ArchiveDriveCreate() {
       ? files.length === 0
         ? ""
         : unindexed.length > 0
-          ? files.length + " file(s) chosen. " + unindexed.length + " are not indexed yet — Create will index them from your Drive automatically, then render."
-          : files.length + " file(s) chosen from your Drive."
+          ? files.length + " files"
+          : files.length + " files"
       : state.status
     setState({ files, unindexed, status })
   }
@@ -254,19 +258,19 @@ export default function ArchiveDriveCreate() {
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <button type="button" onClick={choose} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "20px 34px", fontSize: 22, fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 24px rgba(20,83,45,.35)" }}>
-          Choose from Google Drive
+          Drive
         </button>
         <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} style={{ background: "#2563eb", color: "#fff", border: "3px solid #93c5fd", borderRadius: 12, padding: "14px 18px", fontSize: 16, fontWeight: 800, cursor: "pointer" }}>{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions" || template === "youtubelong"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
         <button type="button" onClick={() => create()} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
-          {busy ? "Creating..." : "Create video"}
+          {busy ? "Working…" : "Create"}
         </button>
         <button type="button" onClick={() => create(Math.floor(Math.random() * 1000000) + 1)} disabled={busy || !files.length} className="btn">Shuffle</button>
         {(files.length > 0 || batch || status) && <button type="button" onClick={clear} disabled={busy} className="btn">Clear</button>}
       </div>
       {files.length > 0 && (
         <details style={{ marginTop: 16 }}>
-          <summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{files.length} file{files.length === 1 ? "" : "s"} chosen — tap to show</summary>
+          <summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{files.length} files</summary>
           <ul style={{ margin: "8px 0 0", paddingLeft: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 45%), 1fr))", gap: 8, maxHeight: 320, overflowY: "auto", paddingRight: 4 }}>
             {files.map((f) => (
               <li key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, padding: "6px 8px", border: "1px solid #e5e7eb", borderRadius: 8 }}>
@@ -279,18 +283,19 @@ export default function ArchiveDriveCreate() {
           </ul>
         </details>
       )}
-      {status && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
+      {(busy || (batch && ready.length < (expected.length || 1))) && <WorkingSpinner label="Rendering…" />}
+      {state.dispatchedAt && batch && <p style={{ marginTop: 12 }}>{fmtDateTime(state.dispatchedAt)}</p>}
+      {status && !busy && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
             <UploadCreate template={template} />
       
-      {unindexed.length > 0 && <p style={{ color: "#b91c1c" }}>Not indexed yet — Create will index them automatically first: {unindexed.join(", ")}. No upload needed; indexing runs from your Drive, then the render starts automatically.</p>}
-      {batch && (
+            {batch && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16, marginTop: 16 }}>
           {[...new Set([...(expected.length ? expected : PREVIEW_SLUGS), ...ready])].map((slug) => { const label = slugLabel(slug);
             const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`
             return (
               <div key={slug}>
                 <strong>{label}</strong>
-                {ready.includes(slug) ? (<><video controls preload="metadata" src={url} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={batch} template={slug} /></>) : <p>Rendering…</p>}
+                {ready.includes(slug) ? (<><video controls preload="metadata" src={url} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={batch} template={slug} /></>) : <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div>}
               </div>
             )
           })}

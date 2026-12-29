@@ -4,7 +4,7 @@ import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 
-import { PREVIEW_SLUGS, TEMPLATES, listPreviewSlugs } from "./ArchiveDriveCreate";
+import { PREVIEW_SLUGS, TEMPLATES, WorkingSpinner, fmtDateTime, listPreviewSlugs } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
 type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
@@ -64,7 +64,7 @@ export default function Automations() {
     } finally { setDeleting(null); }
   }
   const cadenceMins = auto ? (auto.cadence_minutes ?? auto.cadence_hours * 60) : 1440;
-  function saveCadence(mins: number) { const m = Math.min(10080, Math.max(5, Math.round(mins) || 60)); setCustomOpen(false); void save({ cadence_minutes: m, cadence_hours: Math.max(1, Math.ceil(m / 60)), next_run_at: new Date(Date.now() + m * 60000).toISOString() }, m === 60 ? "Hourly. Next run in about an hour." : "Timer set. Next run in about " + m + " minutes."); }
+  function saveCadence(mins: number) { const m = Math.min(10080, Math.max(5, Math.round(mins) || 60)); setCustomOpen(false); void save({ cadence_minutes: m, cadence_hours: Math.max(1, Math.ceil(m / 60)), next_run_at: new Date(Date.now() + m * 60000).toISOString() }, m === 60 ? "Saved." : "Saved."); }
   async function save(patch: Partial<Automation>, message = "Saved.") {
     if (!auto) return;
     const next = { ...auto, ...patch }; setAuto(next); setBusy(true);
@@ -94,20 +94,20 @@ export default function Automations() {
     } catch (e) { setStatus(e instanceof Error ? e.message : "Google Drive picker failed."); }
   }
   async function fireAutomation(payload: Record<string, unknown>) { const { data: sess } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/automation-fire", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sess.session?.access_token ?? "") }, body: JSON.stringify(payload) }); return { ok: r.ok, status: r.status, error: r.ok ? "" : (await r.text()).slice(0, 200) }; }
-  async function startAutomation() { await save({ enabled: true, next_run_at: new Date(Date.now() + cadenceMins * 60000).toISOString() }, "Automation started. Firing the first render now; the timer is already running, so a failed render can never stall it."); await runNow(); }
+  async function startAutomation() { await save({ enabled: true, next_run_at: new Date(Date.now() + cadenceMins * 60000).toISOString() }, "Started."); await runNow(); }
   async function runNow() {
     if (!auto || !auto.footage.length || busy) return;
-      setBusy(true); setStatus("Checking indexing…");
+      setBusy(true); setStatus("Working…");
       const ensured = await ensureIndexed(auto.footage, setStatus);
       if (!ensured.indexed.length) { setStatus(failedNotice(ensured.failed) || "Nothing could be indexed."); setBusy(false); return; }
       const okIds = new Set(ensured.indexed.map((f) => f.id));
       const okFootage = auto.footage.filter((f: any) => okIds.has(f.id));
-      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Sending one generation from your saved pool...");
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Working…");
     const batch = "autorun-" + auto.id + "-" + Date.now();
     try {
       const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: (() => { const list = auto.template.split(",").map((x) => x.trim()).filter(Boolean); const last = runs.find((r) => list.includes(r.template))?.template; return list.length > 1 && last ? list[(list.indexOf(last) + 1) % list.length] : (list[0] || "auto"); })(), mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, automation_id: auto.id, cadence_minutes: cadenceMins, source: "manual", drive_items_b64: encodeDriveItemsB64(okFootage), auto_render: true, variations: 1 });
       if (!res.ok) throw new Error("Run failed (" + res.status + ")" + (res.error ? ": " + res.error : "") + ". Nothing was rendered.");
-      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Generation sent. It shuffles unused footage first; the preview appears below when it finishes, with Telegram review. Nothing is posted.");
+      setStatus((ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Rendering…");
       setTimeout(loadRuns, 15000);
     } catch (e) { setStatus(e instanceof Error ? e.message : "Run failed."); }
     setBusy(false);
@@ -130,34 +130,35 @@ export default function Automations() {
     })();
     return () => { live = false; };
   }, [runs]);
-  if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><p role="status">{status}</p></div>;
+  if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><WorkingSpinner />{status && status !== "Loading..." && <p role="status">{status}</p>}</div>;
   const canRun = auto.footage.length > 0 && !busy;
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
       <h2>Automations</h2>
-      <p>Choose a pool of footage once. Each generation auto-shuffles with a fresh seed, unused and least-used indexed sections first, so you get something new each time. Previews land here with feedback, plus Telegram review. Nothing is posted, and nothing runs until you press Start or Run now.</p>
+      {(busy || runs.some((r) => r.status === "running")) && <WorkingSpinner label="Rendering…" />}
+      
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
-        <button type="button" className="btn" onClick={() => choose(false)} disabled={busy} style={{ background: "#15803d", color: "#ffffff", border: "2px solid #14532d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.75 : 1 }}>Choose footage</button>
-        <button type="button" className="btn" onClick={() => choose(true)} disabled={busy || !auto.footage.length} style={{ background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Add more footage</button>
-        <button type="button" className="btn" onClick={() => save({ footage: [], enabled: false }, "Footage pool cleared and automation paused.")} disabled={busy || !auto.footage.length} style={{ background: "#f0fdf4", color: "#166534", border: "2px solid #15803d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Clear footage</button>
-        <span style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 14px", borderRadius: 999, background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", fontWeight: 800 }}>{auto.footage.length} file(s) in pool{unindexed.length ? ", " + unindexed.length + " not indexed yet (will be indexed automatically on Run)" : ""}</span>
+        <button type="button" className="btn" onClick={() => choose(false)} disabled={busy} style={{ background: "#15803d", color: "#ffffff", border: "2px solid #14532d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.75 : 1 }}>Drive</button>
+        <button type="button" className="btn" onClick={() => choose(true)} disabled={busy || !auto.footage.length} style={{ background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Add</button>
+        <button type="button" className="btn" onClick={() => save({ footage: [], enabled: false }, "Cleared.")} disabled={busy || !auto.footage.length} style={{ background: "#f0fdf4", color: "#166534", border: "2px solid #15803d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Clear</button>
+        <span style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 14px", borderRadius: 999, background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", fontWeight: 800 }}>{auto.footage.length} files</span>
       </div>
-      {auto.footage.length > 0 && <details style={{ margin: "4px 0 8px" }}><summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{auto.footage.length} file{auto.footage.length === 1 ? "" : "s"} chosen — tap to show</summary><ul style={{ maxHeight: 320, overflow: "auto", margin: "8px 0", paddingRight: 4 }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul></details>}
+      {auto.footage.length > 0 && <details style={{ margin: "4px 0 8px" }}><summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{auto.footage.length} files</summary><ul style={{ maxHeight: 320, overflow: "auto", margin: "8px 0", paddingRight: 4 }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul></details>}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
-        <fieldset aria-label="Automation templates" style={{ border: "1px solid rgba(22,163,74,.55)", borderRadius: 12, padding: "10px 14px" }}><legend style={{ fontWeight: 800, padding: "0 6px" }}>Templates (pick one or more — all run each time)</legend><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{[...TEMPLATES.map(([value, label]) => [value, label] as const), ...libraryStyles.map((s) => [s.id, s.name + " (Reverse-engineered)"] as const)].map(([value, label]) => { const selected = auto.template.split(",").map((x) => x.trim()).filter(Boolean); const on = selected.includes(value); return <label key={value} style={{ display: "inline-flex", gap: 6, alignItems: "center", padding: "8px 12px", borderRadius: 999, border: "2px solid " + (on ? "#15803d" : "#d1d5db"), background: on ? "#dcfce7" : "transparent", fontWeight: 700, cursor: "pointer" }}><input type="checkbox" checked={on} disabled={busy} onChange={() => { const next = on ? selected.filter((x) => x !== value) : [...selected, value]; if (next.length) void save({ template: next.join(",") }, next.length > 1 ? "Templates saved — all run each time." : "Template saved."); }} />{label}</label>; })}</div></fieldset>
+        <fieldset aria-label="Automation templates" style={{ border: "1px solid rgba(22,163,74,.55)", borderRadius: 12, padding: "10px 14px" }}><legend style={{ fontWeight: 800, padding: "0 6px" }}>Templates</legend><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{[...TEMPLATES.map(([value, label]) => [value, label] as const), ...libraryStyles.map((s) => [s.id, s.name + " (Reverse-engineered)"] as const)].map(([value, label]) => { const selected = auto.template.split(",").map((x) => x.trim()).filter(Boolean); const on = selected.includes(value); return <label key={value} style={{ display: "inline-flex", gap: 6, alignItems: "center", padding: "8px 12px", borderRadius: 999, border: "2px solid " + (on ? "#15803d" : "#d1d5db"), background: on ? "#dcfce7" : "transparent", fontWeight: 700, cursor: "pointer" }}><input type="checkbox" checked={on} disabled={busy} onChange={() => { const next = on ? selected.filter((x) => x !== value) : [...selected, value]; if (next.length) void save({ template: next.join(",") }, next.length > 1 ? "Saved." : "Saved."); }} />{label}</label>; })}</div></fieldset>
         <label>Cadence <select aria-label="Automation cadence" value={customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins) ? "custom" : cadenceMins} onChange={(e) => { if (e.target.value === "custom") { setCustomVal(String([60, 1440, 2880, 10080].includes(cadenceMins) ? 30 : cadenceMins)); setCustomOpen(true); } else saveCadence(Number(e.target.value)); }} className="btn"><option value={60}>Hourly</option><option value={1440}>Daily</option><option value={2880}>Every 2 days</option><option value={10080}>Weekly</option><option value="custom">Every N minutes…</option></select></label>{(customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins)) && <span> Every <input aria-label="Minutes between generations" type="number" min={5} max={1440} step={5} value={customOpen ? customVal : cadenceMins} onChange={(e) => { setCustomOpen(true); setCustomVal(e.target.value); }} style={{ width: 72 }} /> minutes <button type="button" className="btn" disabled={busy} onClick={() => saveCadence(Math.min(1440, Math.max(5, Number(customOpen ? customVal : cadenceMins) || 30)))}>Set timer</button></span>}
         {auto.enabled
-          ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Automation paused. Scheduled generations stop until you press Start.")} disabled={busy}>Pause</button>
-          : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start automation</button>}
+          ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Paused.")} disabled={busy}>Pause</button>
+          : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start</button>}
         <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
-        <span>{auto.enabled ? (auto.next_run_at ? "Running on your cadence." : "First render running.") + (auto.next_run_at ? " Next run " + new Date(auto.next_run_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + "." : "") : "Paused."}{auto.last_run_at ? " Last generation " + new Date(auto.last_run_at).toLocaleString() + "." : ""}</span>
+        <span>{auto.next_run_at ? "Next: " + fmtDateTime(auto.next_run_at) : ""}{auto.last_run_at ? "  Last: " + fmtDateTime(auto.last_run_at) : ""}</span>
       </div>
       {status && <p role="status">{status}</p>}
       <h3>Generations</h3>
-      {!runs.length && <p>No generations yet. Choose footage, then Start or Run now.</p>}
+      {!runs.length && <p>No generations yet. Drive, then Start or Run now.</p>}
       {runs.map((run) => (
         <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
-          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {new Date(run.created_at).toLocaleString()} · {run.source} · {run.status}{run.detail ? " · " + run.detail : ""}</p>
+          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {fmtDateTime(run.created_at)} · {run.status}{run.status === "failed" && run.detail ? " · " + run.detail : ""}</p>
           {confirming === run.id ? (<span style={{ display: "inline-flex", gap: 8, marginBottom: 10 }}><button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id} style={{ background: "#b91c1c", color: "#fff", border: "2px solid #991b1b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>{deleting === run.id ? "Deleting..." : "Confirm delete"}</button><button type="button" className="btn" onClick={() => setConfirming(null)} style={{ background: "#fff", color: "#172024", border: "2px solid #64748b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Cancel</button></span>) : (<button type="button" className="btn" onClick={() => setConfirming(run.id)} aria-label="Delete generation" style={{ marginBottom: 10, background: "#fef2f2", color: "#b91c1c", border: "2px solid #dc2626", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Delete</button>)}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
             {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
@@ -166,7 +167,7 @@ export default function Automations() {
               return (
                 <div key={slug}>
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>{(TEMPLATES.find(([v]) => v === slug) || [slug, slug])[1]}</div>
-                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : <p>{run.status === "running" ? "Rendering..." : "Preview not available."}</p>}
+                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : run.status === "running" ? <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div> : <p>—</p>}
                 </div>
               );
             })}
