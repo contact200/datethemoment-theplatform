@@ -18,7 +18,7 @@ const FILE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 const TEMPLATE_RE = /^[a-z0-9_-]{1,80}(:[0-9]{1,10})?$/;
 const UPLOAD_BUCKET = "dtm-uploads";
 const WORKFLOW_FILE = "upload-index.yml";
-const WORKFLOW_REPO = "contact200/datethemoment-numbered-archive";
+import { archiveRepo } from "../lib/engine-config.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
@@ -155,7 +155,7 @@ export async function handler(event) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
     ghRes = await fetch(
-      `https://api.github.com/repos/${WORKFLOW_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
+      `https://api.github.com/repos/${archiveRepo()}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
       {
         method: "POST",
         headers: {

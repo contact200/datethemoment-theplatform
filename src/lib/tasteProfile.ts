@@ -31,3 +31,15 @@ export async function fetchTasteProfile() {
     }
   } catch { return null }
 }
+
+export const isMoodboard = (template: string) => template === "adobe_moodboard" || template.startsWith("moodboard_")
+
+// Notes a moodboard render needs. Drive and direct uploads both use this,
+// so the same style gets the same instructions whichever way footage came in.
+export async function moodboardNotes(template: string): Promise<string | undefined> {
+  if (!isMoodboard(template)) return undefined
+  return JSON.stringify({
+    template: template === "adobe_moodboard" ? template : template.replace("moodboard_", "").replace(/_/g, "-"),
+    taste_profile: await fetchTasteProfile(),
+  })
+}

@@ -5,7 +5,7 @@ import UploadCreate from "./UploadCreate";
 export function fmtDateTime(v: string | number) { const d = new Date(v); const date = d.toLocaleDateString("en-US", { month: "long", day: "2-digit", year: "numeric" }); const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); return date + " · " + time; }
 export function WorkingSpinner({ label = "Working…" }: { label?: string }) { return <div className="dtm-working" role="status" aria-live="polite"><span className="dtm-spinner" aria-hidden="true" /><span>{label}</span></div>; }
 export function RunStatusIcon({ state }: { state: string }) { if (state === "done" || state === "success" || state === "completed") return <span className="dtm-check" role="img" aria-label="Done">✓</span>; if (state === "failed" || state === "failure" || state === "cancelled") return <span className="dtm-x" role="img" aria-label="Failed">✕</span>; return <span className="dtm-spinner dtm-spinner-sm" role="img" aria-label="Running" />; }
-export async function fetchRunState(since: number): Promise<string> { try { const { data } = await supabase!.auth.getSession(); const r = await fetch("/.netlify/functions/run-status?since=" + since, { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); if (!r.ok) return "running"; const d = await r.json(); return d.state || "running"; } catch { return "running"; } }
+export async function fetchRunState(since: number, runId?: number | null): Promise<string> { try { const { data } = await supabase!.auth.getSession(); const r = await fetch("/.netlify/functions/run-status?since=" + since + (runId ? "&run_id=" + runId : ""), { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); if (!r.ok) return "running"; const d = await r.json(); return d.state || "running"; } catch { return "running"; } }
 
 
 import { openDrivePicker } from "./lib/drivePicker";
@@ -14,11 +14,11 @@ import { ensureIndexed, failedNotice } from "./lib/autoIndex";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain";
-import { fetchTasteProfile } from "./lib/tasteProfile";
+import { isMoodboard, moodboardNotes } from "./lib/tasteProfile";
 
 
 
-export const TEMPLATES = [["adobe_moodboard","Adobe Moodboard"],["moodboard_nike_away","Moodboard Nike Away"],["moodboard_nike_home","Moodboard Nike Home"],["moodboard_salomon_grid","Moodboard Salomon Grid"],["moodboard_salomon_stack","Moodboard Salomon Stack"],["moodboard_nff_fragment","Moodboard NFF Fragment"],["moodboard_nff_float","Moodboard NFF Float"],["moodboard_pegasus","Moodboard Pegasus"],["moodboard_reccom","Moodboard RECCOM"],["moodboard_roughriders","Moodboard Roughriders"],["moodboard_sopka","Moodboard Sopka"],["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
+export const TEMPLATES = [["adobe_moodboard","Adobe Moodboard"],["moodboard_nike_away","Moodboard Nike Away"],["moodboard_nike_home","Moodboard Nike Home"],["moodboard_salomon_grid","Moodboard Salomon Grid"],["moodboard_salomon_stack","Moodboard Salomon Stack"],["moodboard_nff_fragment","Moodboard NFF Fragment"],["moodboard_nff_float","Moodboard NFF Float"],["moodboard_pegasus","Moodboard Pegasus"],["moodboard_reccom","Moodboard RECCOM"],["moodboard_roughriders","Moodboard Roughriders"],["moodboard_sopka","Moodboard Sopka"],["moodboard_campaign","Moodboard Campaign"],["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
 // TRAVEL (muse_fast slug kept for automation; travel alias in engine) + QUOTE ship in both dropdowns via TEMPLATES.
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 type LibraryStyle = { id: string; name: string; description?: string }
@@ -64,6 +64,7 @@ type CreateState = {
   status: string
   busy: boolean
   dispatchedAt: number | null
+  runId: number | null
   runState: string
 }
 
@@ -71,7 +72,7 @@ const STORAGE_KEY = "dtm-archive-create-v1"
 const BATCH_RE = /^[A-Za-z0-9._-]{1,128}$/
 
 function loadState(): CreateState {
-  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", variations: 1, status: "", busy: false, dispatchedAt: null, runState: "" }
+  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", variations: 1, status: "", busy: false, dispatchedAt: null, runId: null, runState: "" }
   let saved = empty
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -88,13 +89,14 @@ function loadState(): CreateState {
         status: typeof p.status === "string" ? p.status : "",
         busy: false,
         dispatchedAt: typeof p.dispatchedAt === "number" ? p.dispatchedAt : null,
+        runId: typeof p.runId === "number" ? p.runId : null,
         runState: typeof (p as any).runState === "string" ? (p as any).runState : "",
       }
     }
   } catch { /* storage unavailable: start clean */ } /* Batches saved before expected was persisted: derive it from the saved template so a reload shows the right tile. */ if (saved.batch && !saved.expected.length) saved.expected = saved.template === "all_versions" ? [...PREVIEW_SLUGS] : [saved.template]
   const fromUrl = new URLSearchParams(location.search).get("batch") || ""
   if (fromUrl && BATCH_RE.test(fromUrl) && fromUrl !== saved.batch) {
-    return { ...saved, batch: fromUrl, ready: [], expected: [], status: "", dispatchedAt: null, runState: "" }
+    return { ...saved, batch: fromUrl, ready: [], expected: [], status: "", dispatchedAt: null, runId: null, runState: "" }
   }
   return saved
 }
@@ -105,8 +107,8 @@ const listeners = new Set<() => void>()
 function setState(patch: Partial<CreateState>) {
   state = { ...state, ...patch }
   try {
-    const { files, batch, ready, expected, template, status, dispatchedAt, runState } = state
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, expected, template, status, dispatchedAt, runState }))
+    const { files, batch, ready, expected, template, status, dispatchedAt, runId, runState } = state
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, expected, template, status, dispatchedAt, runId, runState }))
   } catch { /* storage unavailable: session state still holds */ }
   listeners.forEach((l) => l())
   syncPolling()
@@ -148,7 +150,7 @@ function syncPolling() {
   pollTimer = undefined
   pollBatch = needed
   if (!needed) return
-  const tick = async () => { void checkPreviews(needed); if (state.dispatchedAt) { const rs = await fetchRunState(state.dispatchedAt); if (state.batch === needed && rs !== state.runState) setState(rs === "failed" ? { runState: rs, status: "Failed." } : { runState: rs }); } };
+  const tick = async () => { void checkPreviews(needed); if (state.dispatchedAt) { const rs = await fetchRunState(state.dispatchedAt, state.runId); if (state.batch === needed && rs !== state.runState) setState(rs === "failed" ? { runState: rs, status: "Failed." } : { runState: rs }); } };
   void tick()
   pollTimer = setInterval(() => { void tick() }, 10000)
 }
@@ -196,7 +198,7 @@ export default function ArchiveDriveCreate() {
     // (engine pulls frames/photos), so Archive indexing is not required.
     let sentFiles = state.files
     let ensured: { indexed: { id: string; name: string }[]; failed: { id: string; name: string; reason: string }[] } = { indexed: state.files, failed: [] }
-    if (sentTemplate !== "adobe_moodboard" && !sentTemplate.startsWith("moodboard_")) {
+    if (!isMoodboard(sentTemplate)) {
       setState({ busy: true, status: "Working…" })
       ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
       if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
@@ -219,12 +221,12 @@ export default function ArchiveDriveCreate() {
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
         variations: sentVariations, diagnostic: new URLSearchParams(window.location.search).has("diagnostic"),
-        notes: sentTemplate === "adobe_moodboard" || sentTemplate.startsWith("moodboard_") ? JSON.stringify({ template: sentTemplate === "adobe_moodboard" ? "adobe_moodboard" : sentTemplate.replace("moodboard_","").replace(/_/g,"-"), taste_profile: await fetchTasteProfile() }) : undefined,
+        notes: await moodboardNotes(sentTemplate),
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), runState: "running", status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering…" : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering…" : "Rendering…")) })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), runId: res.runId ?? null, runState: "running", status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering…" : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering…" : "Rendering…")) })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -256,7 +258,7 @@ export default function ArchiveDriveCreate() {
 
   function clear() {
     if (state.busy) return
-    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", status: "", dispatchedAt: null, runState: "" })
+    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", status: "", dispatchedAt: null, runId: null, runState: "" })
   }
 
   return (

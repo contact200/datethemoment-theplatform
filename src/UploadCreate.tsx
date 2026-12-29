@@ -6,7 +6,7 @@
 // one line: uploading -> indexing -> rendering -> ready (or an error message). When
 // the render is ready, its preview video is shown below the status.
 import { useEffect, useRef, useState } from "react";
-import { PREVIEW_SLUGS } from "./ArchiveDriveCreate";
+import { PREVIEW_SLUGS, fetchRunState } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 import {
   MAX_UPLOAD_BYTES,
@@ -50,6 +50,7 @@ export default function UploadCreate({ template }: { template: string }) {
   const [error, setError] = useState("");
   const [batchId, setBatchId] = useState("");
   const [readySlug, setReadySlug] = useState<string | null>(null);
+  const run = useRef<{ id: number | null; at: number } | null>(null);
   const busy = phase === "uploading" || phase === "indexing" || phase === "rendering";
 
   // Poll the registry while a batch is indexing, then look for the finished render.
@@ -74,13 +75,17 @@ export default function UploadCreate({ template }: { template: string }) {
           if (files.length > 0 && indexed.length === files.length) {
             const dispatched = await dispatchUploadRender(batchId, template, files);
             if (stopped) return;
-            if (dispatched) setPhase("rendering");
+            if (dispatched) { run.current = { id: dispatched.runId, at: Date.now() }; setPhase("rendering"); }
           }
         } else if (phase === "rendering") {
           const slug = await findRenderPreview(batchId, [template, ...PREVIEW_SLUGS]);
           if (!stopped && slug) {
             setReadySlug(slug);
             setPhase("ready");
+          } else if (!stopped && run.current?.id && await fetchRunState(run.current.at, run.current.id) === "failed") {
+            if (stopped) return;
+            setError("The render failed. Clear and try again.");
+            setPhase("error");
           }
         }
       } catch (e) {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { requestDriveAccessToken } from './lib/drivePicker'
 
-const BUSINESS_EMAIL = 'contact@datethemoment.com'
+import { BUSINESS_EMAIL } from './lib/brand'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
 type DriveFile = {

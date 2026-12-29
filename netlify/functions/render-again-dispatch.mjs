@@ -4,6 +4,7 @@
 // already has a fix_batch_id, return it instead of dispatching again —
 // rejecting the fixed version is a new rejection and may chain once more.
 import { randomUUID } from "node:crypto";
+import { dispatchRender } from "../lib/engine-config.mjs";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 const GITHUB_TOKEN = process.env.GH_WORKFLOW_DISPATCH_TOKEN;
@@ -62,7 +63,9 @@ export async function handler(event) {
   if (automationId) await sb(token, "/rest/v1/reel_automation_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ automation_id: automationId, user_id: userId, batch_id: newBatchId, template: sourceTemplate, source: "fix", status: "running", detail: `Auto-fix of ${sourceBatchId}: ${feedback}`.slice(0, 500) }) });
   await sb(token, `/rest/v1/reel_feedback?batch_id=eq.${encodeURIComponent(sourceBatchId)}&template=eq.${encodeURIComponent(template)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ fix_batch_id: newBatchId, fix_status: "fixing", fix_requested_at: new Date().toISOString() }) });
   const inputs = { drive_items_b64: enc(items), batch_id: newBatchId, style_name: sourceTemplate, notes: feedback, user_id: userId, fix_of_batch_id: sourceBatchId, fix_slug: template, fix_instructions: feedback, fix_chips: chips.join(","), fix_clip_position: clipPosition, telegram_chat_id: telegramChatId };
-  const gh = await fetch("https://api.github.com/repos/contact200/datethemoment-motion/actions/workflows/numbered-archive.yml/dispatches", { method: "POST", headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${GITHUB_TOKEN}`, "X-GitHub-Api-Version": "2022-11-28", "content-type": "application/json" }, body: JSON.stringify({ ref: "main", inputs }), signal: AbortSignal.timeout(10000) });
-  if (gh.status !== 204) { await sb(token, `/rest/v1/reel_feedback?batch_id=eq.${encodeURIComponent(sourceBatchId)}&template=eq.${encodeURIComponent(template)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ fix_status: "failed" }) }); return json(502, { error: "render_dispatch_failed", github_status: gh.status }); }
+  // The fix renders on the same locked version as the style it is fixing.
+  const gh = await dispatchRender({ token: GITHUB_TOKEN, style: sourceTemplate, inputs })
+    .catch((e) => { console.error("fix dispatch failed", e); return { ok: false, status: 0 }; });
+  if (!gh.ok) { await sb(token, `/rest/v1/reel_feedback?batch_id=eq.${encodeURIComponent(sourceBatchId)}&template=eq.${encodeURIComponent(template)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ fix_status: "failed" }) }); return json(502, { error: "render_dispatch_failed", github_status: gh.status }); }
   return json(202, { ok: true, batch_id: newBatchId, parent_batch_id: sourceBatchId });
 }

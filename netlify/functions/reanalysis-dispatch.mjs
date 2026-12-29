@@ -12,7 +12,7 @@ const RATE_WINDOW_MS = 60 * 1000;
 const SECTION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const DRIVE_FILE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 const WORKFLOW_FILE = "reanalyze-section.yml";
-const WORKFLOW_REPO = "contact200/datethemoment-numbered-archive";
+import { archiveRepo } from "../lib/engine-config.mjs";
 const { SUPABASE_URL, SUPABASE_ANON_KEY, GH_WORKFLOW_DISPATCH_TOKEN } = process.env;
 
 const rateLimitBuckets = new Map();
@@ -130,7 +130,7 @@ return json(400, { ok: false, error: "Section does not match the requested range
 }
 
 const dispatch = await fetch(
-"https://api.github.com/repos/" + WORKFLOW_REPO + "/actions/workflows/" + WORKFLOW_FILE + "/dispatches",
+"https://api.github.com/repos/" + archiveRepo() + "/actions/workflows/" + WORKFLOW_FILE + "/dispatches",
 {
 method: "POST",
 headers: {

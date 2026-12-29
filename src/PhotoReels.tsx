@@ -5,6 +5,7 @@ import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain"
 import { fetchTasteProfile } from "./lib/tasteProfile"
+import { fetchRunState, listPreviewSlugs } from "./ArchiveDriveCreate"
 
 // Photos 2 Reels (Mati 2026-12-28): still action photos -> vertical reel.
 // One step: add photos (upload, Drive, or URLs), tap Create.
@@ -19,23 +20,34 @@ export default function PhotoReels() {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   const [batch, setBatch] = useState("")
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState<string[]>([])
+  const [expected, setExpected] = useState(1)
+  const [runState, setRunState] = useState("running")
+  const [run, setRun] = useState<{ id: number | null; at: number } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploads, setUploads] = useState<File[]>([])
 
   const urlList = urls.split(/[\s,]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u)).slice(0, 100)
   const total = drive.length + uploads.length + urlList.length
 
+  // Show every cut as it lands, and say so when the render failed.
   useEffect(() => {
-    if (!batch || ready) return
-    const t = setInterval(async () => {
-      try {
-        const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 20 })
-        if ((data ?? []).some((f) => f.name.endsWith(".mp4"))) setReady(true)
-      } catch { /* keep polling */ }
-    }, 8000)
-    return () => clearInterval(t)
-  }, [batch, ready])
+    if (!batch || runState === "failed" || ready.length >= expected) return
+    let live = true
+    const tick = async () => {
+      const found = await listPreviewSlugs(batch)
+      if (!live) return
+      if (found.length > ready.length) setReady(found)
+      // Only trust a status that belongs to this exact run.
+      if (found.length < expected && run?.id) {
+        const next = await fetchRunState(run.at, run.id)
+        if (live && next !== runState) setRunState(next)
+      }
+    }
+    void tick()
+    const t = setInterval(() => void tick(), 8000)
+    return () => { live = false; clearInterval(t) }
+  }, [batch, ready, expected, run, runState])
 
   async function chooseDrive() {
     try {
@@ -49,7 +61,7 @@ export default function PhotoReels() {
 
   async function create() {
     if (busy || total < 3) { if (total < 3) setStatus("Add at least 3 action photos first."); return }
-    setBusy(true); setReady(false)
+    setBusy(true)
     try {
       const uploadPaths: string[] = []
       for (const file of uploads.slice(0, 20)) {
@@ -70,6 +82,8 @@ export default function PhotoReels() {
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: "action_photo", file_ids: drive.map((f) => f.id) })
+      setReady([]); setRunState("running"); setExpected(variations)
+      setRun({ id: res.runId ?? null, at: Date.now() })
       setBatch(batchId)
       setStatus("Rendering your reel — different style every time. Preview appears below, and it arrives in Telegram for review.")
     } catch (e) {
@@ -77,7 +91,7 @@ export default function PhotoReels() {
     } finally { setBusy(false) }
   }
 
-  const previewUrl = batch ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/action_photo.mp4` : ""
+  const previewUrl = (slug: string) => `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/${batch}/${slug}.mp4`
 
   return (
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
@@ -104,9 +118,13 @@ export default function PhotoReels() {
       <textarea aria-label="Photo URLs" placeholder="…or paste photo URLs, one per line (up to 100)" value={urls} onChange={(e) => setUrls(e.target.value)} rows={3} style={{ width: "100%", marginTop: 14, borderRadius: 12, padding: 12 }} />
       {total > 0 && <p>{total} photo(s) ready{drive.length ? ` · ${drive.length} Drive` : ""}{uploads.length ? ` · ${uploads.length} upload` : ""}{urlList.length ? ` · ${urlList.length} URL` : ""}</p>}
       {status && <p role="status">{status}</p>}
-      {batch && (ready
-        ? <div style={{ maxWidth: 360 }}><video controls preload="metadata" src={previewUrl} style={{ width: "100%", borderRadius: 12 }} /><div><a href={previewUrl} target="_blank" rel="noreferrer">Open / download</a></div></div>
-        : <p>Rendering…</p>)}
+      {batch && ready.map((slug) => (
+        <div key={slug} style={{ maxWidth: 360, marginTop: 12 }}><video controls preload="metadata" src={previewUrl(slug)} style={{ width: "100%", borderRadius: 12 }} /><div><a href={previewUrl(slug)} target="_blank" rel="noreferrer">Open / download</a></div></div>
+      ))}
+      {batch && ready.length < expected && (runState === "failed"
+        ? <p role="alert">The render failed. Tap Create reel to try again.</p>
+        : runState === "done" ? <p>Finished, but only {ready.length} of {expected} cuts arrived.</p>
+        : <p>Rendering…{expected > 1 ? ` ${ready.length} of ${expected} ready` : ""}</p>)}
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { supabase as supabaseClient } from "./supabase";
 import { dispatchToEngine } from "./engine";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./driveFootage";
 import { recordRenderBatch } from "./renderAgain";
+import { moodboardNotes } from "./tasteProfile";
 // Nullable in type only; narrow it once here.
 const supabase = supabaseClient!;
 
@@ -153,12 +154,12 @@ export async function fetchUploadBatch(batchId: string): Promise<UploadBatch | n
 // Dispatch the render for an indexed batch through the existing engine-dispatch /
 // Make route, exactly like a Drive reel. The claim (render_dispatched_at) is set
 // first and only when it is still null, so a second poll tick or tab cannot
-// dispatch the same batch twice. Returns false when the render was already claimed.
+// dispatch the same batch twice. Returns null when the render was already claimed.
 export async function dispatchUploadRender(
   batchId: string,
   template: string,
   files: UploadFileRecord[]
-): Promise<boolean> {
+): Promise<{ runId: number | null } | null> {
   const now = new Date().toISOString();
   const { data: claimed, error: claimError } = await supabase
     .from("dtm_upload_batches")
@@ -168,7 +169,7 @@ export async function dispatchUploadRender(
     .select()
     .maybeSingle();
   if (claimError) throw new Error(claimError.message);
-  if (!claimed) return false;
+  if (!claimed) return null;
   const items: DriveFootageItem[] = files.map((f) => ({
     id: f.id,
     name: f.file_name,
@@ -185,6 +186,7 @@ export async function dispatchUploadRender(
     batch_id: batchId,
     drive_items_b64: encodeDriveItemsB64(items),
     auto_render: true, variations: 1,
+    notes: await moodboardNotes(template),
   });
   if (!res.ok) {
     // Release the claim so the batch can be retried instead of stuck in 'rendering'.
@@ -201,7 +203,7 @@ export async function dispatchUploadRender(
   }
   
   void recordRenderBatch({ batch_id: batchId, source: "upload", template, file_ids: files.map((f) => f.id) });
-  return true;
+  return { runId: res.runId ?? null };
 }
 
 // Ready check for a render, mirroring ArchiveDriveCreate.checkPreviews: finished

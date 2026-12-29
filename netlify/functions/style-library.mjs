@@ -4,7 +4,7 @@
 // the GitHub contents API server-side, following engine-dispatch.mjs:
 // same Supabase user check, same GitHub token env var.
 const STYLES_DIR = "content_engine/library/styles"
-const REPO = "contact200/datethemoment-motion"
+import { motionRepo } from "../lib/engine-config.mjs";
 // Only used if GitHub is unreachable, so existing styles stay pickable;
 // the engine resolves the slug from its own library.
 const FALLBACK = [
@@ -30,7 +30,7 @@ export default async (req) => {
   try {
     if (!ghToken) throw new Error("no GitHub token configured")
     const headers = { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json", "User-Agent": "datethemoment-platform" }
-    const listRes = await fetch("https://api.github.com/repos/" + REPO + "/contents/" + STYLES_DIR + "?ref=main", { headers })
+    const listRes = await fetch("https://api.github.com/repos/" + motionRepo() + "/contents/" + STYLES_DIR + "?ref=main", { headers })
     if (!listRes.ok) throw new Error("GitHub list " + listRes.status)
     const entries = (await listRes.json()).filter((e) => e.type === "file" && e.name.endsWith(".json"))
     const styles = (await Promise.all(entries.map(async (e) => {
