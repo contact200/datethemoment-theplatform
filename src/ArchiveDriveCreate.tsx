@@ -151,7 +151,7 @@ function syncPolling() {
 syncPolling()
 
 export default function ArchiveDriveCreate() {
-  const { files, batch, ready, expected, unindexed, template, status, busy } = useSyncExternalStore(subscribe, () => state, () => state)
+  const { files, batch, ready, expected, template, status, busy } = useSyncExternalStore(subscribe, () => state, () => state)
   const [libraryStyles, setLibraryStyles] = useState<LibraryStyle[]>([])
   useEffect(() => {
     let live = true
@@ -179,7 +179,7 @@ export default function ArchiveDriveCreate() {
       let unindexed: string[] = [];
       const { data, error } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", picked.map((f) => f.id));
       if (!error && data) { const indexed = new Set(data.map((r: { drive_file_id: string }) => r.drive_file_id)); unindexed = picked.filter((f) => !indexed.has(f.id)).map((f) => f.name); }
-      setState({ files: picked, unindexed, status: unindexed.length ? picked.length + " file(s) chosen. " + unindexed.length + " are not indexed yet — Create will index them from your Drive automatically, then render." : picked.length + " file(s) chosen from your Drive." });
+      setState({ files: picked, unindexed, status: picked.length + " files" });
     } catch (e) { setState({ status: e instanceof Error ? e.message : "Google Drive picker failed." }); }
   }
 
@@ -239,7 +239,7 @@ export default function ArchiveDriveCreate() {
         remainingByName.set(name, left - 1)
       }
     }
-    const status = state.status.includes("file(s) chosen")
+    const status = state.status.includes("files")
       ? files.length === 0
         ? ""
         : unindexed.length > 0
