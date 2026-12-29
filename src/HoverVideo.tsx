@@ -11,11 +11,11 @@ export default function HoverVideo({ src, label }: { src: string; label: string 
   const stop = () => { const v = ref.current; if (!v) return; v.pause(); v.currentTime = still(v); setPlaying(false) }
   if (failed) return <div className="auto-thumb auto-thumb-empty">Preview unavailable</div>
   return (
-    <div className="auto-thumb" tabIndex={0} role="button" aria-label={`${playing ? "Stop" : "Play"} preview: ${label}`}
+    <div className={wide ? "auto-thumb is-wide" : "auto-thumb"} tabIndex={0} role="button" aria-label={`${playing ? "Stop" : "Play"} preview: ${label}`}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") play() }} onPointerLeave={(e) => { if (e.pointerType === "mouse") stop() }}
       onPointerUp={(e) => { if (e.pointerType !== "mouse") { if (playing) stop(); else play() } }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (playing) stop(); else play() } }} onBlur={() => { if (playing) stop() }}>
-      <video ref={ref} src={src} muted loop playsInline preload="metadata" className={wide ? "is-wide" : ""}
+      <video ref={ref} src={src} muted loop playsInline preload="metadata"
         onLoadedMetadata={(e) => { const v = e.currentTarget; setWide(v.videoWidth > v.videoHeight); v.currentTime = still(v) }} onError={() => setFailed(true)} />
       {!playing && <span className="auto-play" aria-hidden="true">▶</span>}
     </div>
