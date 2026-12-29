@@ -1,6 +1,6 @@
 // Auto-index-on-demand: dispatch whole-drive-index scoped to chosen Drive IDs.
 // Reuses GH_WORKFLOW_DISPATCH_TOKEN (already dispatches to datethemoment-motion).
-const REPO = "contact200/datethemoment-motion";
+import { motionRepo } from "../lib/engine-config.mjs";
 const WF = "whole-drive-index.yml";
 const json = (status, body) => ({ statusCode: status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 async function verifyUser(event) {
@@ -36,7 +36,7 @@ function gh(path, opts) {
   return fetch("https://api.github.com" + path, { ...opts, headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + process.env.GH_WORKFLOW_DISPATCH_TOKEN, "X-GitHub-Api-Version": "2022-11-28", ...(opts && opts.headers) } });
 }
 async function findRun(requestId) {
-  const r = await gh("/repos/" + REPO + "/actions/workflows/" + WF + "/runs?event=workflow_dispatch&per_page=30");
+  const r = await gh("/repos/" + motionRepo() + "/actions/workflows/" + WF + "/runs?event=workflow_dispatch&per_page=30");
   if (!r.ok) return null;
   const d = await r.json();
   const title = "Priority index " + requestId;
@@ -60,7 +60,7 @@ export async function handler(event) {
   if (!todo.length) return json(200, { dispatched: false, indexed: [...already], todo: [], reason: "already indexed" });
   const existing = await findRun(requestId);
   if (existing && existing.status !== "completed") return json(200, { dispatched: false, deduped: true, indexed: [...already], todo, run: { status: existing.status, url: existing.html_url } });
-  const r = await gh("/repos/" + REPO + "/actions/workflows/" + WF + "/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { file_ids: todo.join(","), request_id: requestId } }) });
+  const r = await gh("/repos/" + motionRepo() + "/actions/workflows/" + WF + "/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { file_ids: todo.join(","), request_id: requestId } }) });
   if (r.status !== 204) { const t = await r.text(); return json(502, { error: "Could not start indexing (" + r.status + ").", detail: t.slice(0, 300) }); }
   return json(200, { dispatched: true, indexed: [...already], todo, request_id: requestId });
 }

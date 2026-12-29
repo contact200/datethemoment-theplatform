@@ -1,3 +1,4 @@
+import { BRAND } from './lib/brand'
 import { useState } from "react"
 import { dispatchToEngine } from "./lib/engine"
 
@@ -35,7 +36,7 @@ export default function ReverseEngineer() {
   return <>
     <div className="pl-title"><div><span className="pl-kicker">REVERSE ENGINEER</span>
       <h1>Turn any reference<br /><em>into your style.</em></h1>
-      <p>Paste a reel or video link. GitHub breaks it down shot by shot — cuts, pacing, captions, camera, colour and beats — and saves a DateTheMoment style your own footage can use.</p></div></div>
+      <p>Paste a reel or video link. GitHub breaks it down shot by shot — cuts, pacing, captions, camera, colour and beats — and saves a {BRAND} style your own footage can use.</p></div></div>
     <section className="pl-panel">
       <h2>Reference video</h2>
       <label style={{ display: "block", margin: "14px 0" }}>Video link<input style={{ display: "block", width: "100%", marginTop: 6, padding: 10 }} value={referenceUrl} onChange={(e) => setReferenceUrl(e.target.value)} placeholder="https://…" /></label>
