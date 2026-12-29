@@ -1,3 +1,4 @@
+import Stats from "./Stats"
 import { useEffect, useRef, useState } from "react"
 import { supabase, configured } from "./lib/supabase"
 import { requestDriveAccessToken } from "./lib/drivePicker"
@@ -219,9 +220,7 @@ export default function NeedsAnalysis() {
     {loading && <p>Loading sections…</p>}
     {error && <p role="alert">Could not load sections: {error}</p>}
     {!loading && !error && <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14, margin: "24px 0 14px" }}>
-        {[["Reviewed", reviewed], ["Left", sections.length], ["Total", total]].map(([k, v]) => <div key={String(k)} style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 18 }}><div style={{ fontSize: 32, fontWeight: 800 }}>{v}</div><div style={{ opacity: .7 }}>{k}</div></div>)}
-      </div>
+      <Stats items={[{ label: "Left to review", value: sections.length, strong: sections.length > 0 }, { label: "Reviewed", value: reviewed }, { label: "Total", value: total }]} />
       <div style={{ height: 8, borderRadius: 4, background: "rgba(127,127,127,.25)", overflow: "hidden", marginBottom: 22 }}>
         <div style={{ height: "100%", width: `${pct}%`, background: "#2563eb", transition: "width .3s" }} />
       </div>

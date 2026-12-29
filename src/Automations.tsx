@@ -1,19 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureIndexed, failedNotice, indexedSet } from "./lib/autoIndex";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 
-import { PREVIEW_SLUGS, TEMPLATES, WorkingSpinner, RunStatusIcon, fmtDateTime, listPreviewSlugs } from "./ArchiveDriveCreate";
+import { TEMPLATES, WorkingSpinner, listPreviewSlugs } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
+import HoverVideo from "./HoverVideo";
+import Stats from "./Stats";
+import { clock, countdown, dayWord, every, fullDate } from "./lib/time";
+import "./automations.css";
 
 type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
 type Run = { id: string; batch_id: string; template: string; status: string; source: string; created_at: string; detail: string | null };
 const PREVIEW_BASE = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/";
+const splitStyles = (template: string) => [...new Set(template.split(",").map((x) => x.trim().split(":")[0]).filter(Boolean))];
+const videoUrl = (batch: string, slug: string) => PREVIEW_BASE + batch + "/" + slug + ".mp4";
+// Time only while it matters today; the day appears when it is another day.
+const When = ({ at }: { at: string | number }) => <><b>{clock(at)}</b>{dayWord(at) ? " " + dayWord(at) : ""}</>;
+
 export default function Automations() {
   const [auto, setAuto] = useState<Automation | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [ready, setReady] = useState<Record<string, string[]>>({});
+  const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
+  const [inactiveOpen, setInactiveOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [unindexed, setUnindexed] = useState<string[]>([]);
   const [status, setStatus] = useState("Loading...");
   const [busy, setBusy] = useState(false);
@@ -116,64 +128,192 @@ export default function Automations() {
     if (!runs.some((r) => r.status === "running")) return;
     const t = setInterval(loadRuns, 20000); return () => clearInterval(t);
   }, [runs, loadRuns]);
+  // Finished videos per run. A run already found is not looked up again.
   useEffect(() => {
     let live = true;
-    (async () => {
-      const next: Record<string, string[]> = {};
-      for (const run of runs) {
-        const slugs = [...new Set([...PREVIEW_SLUGS, "hype", "auto", run.template.split(":")[0].toLowerCase()])];
-        const found: string[] = await listPreviewSlugs(run.batch_id);
-        for (const slug of slugs) { try { const r = await fetch(PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4", { method: "HEAD" }); if (r.ok && !found.includes(slug)) found.push(slug); } catch { /* still rendering */ } }
-        next[run.batch_id] = found;
-      }
-      if (live) setReady(next);
+    void (async () => {
+      const open = runs.filter((r) => r.status !== "failed" && !ready[r.batch_id]?.length);
+      const found = await Promise.all(open.map(async (r) => [r.batch_id, await listPreviewSlugs(r.batch_id)] as const));
+      if (live && found.some(([, slugs]) => slugs.length)) setReady((prev) => ({ ...prev, ...Object.fromEntries(found) }));
     })();
     return () => { live = false; };
-  }, [runs]);
+  }, [runs, ready]);
+
+  // Clock for the countdown.
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+
+  // Keep the schedule true without a page reload. Only the timer fields are refreshed,
+  // so nothing you are changing on this page is overwritten.
+  const autoId = auto?.id;
+  const busyRef = useRef(false);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
+  useEffect(() => {
+    if (!autoId) return;
+    const t = setInterval(async () => {
+      if (busyRef.current || document.hidden) return;
+      const { data } = await supabase!.from("reel_automations").select("next_run_at,last_run_at,last_batch_id").eq("id", autoId).maybeSingle();
+      if (data && !busyRef.current) setAuto((prev) => prev ? { ...prev, ...data } : prev);
+      void loadRuns();
+    }, 30000);
+    return () => clearInterval(t);
+  }, [autoId, loadRuns]);
+
+  // The latest real video for each style, for its thumbnail.
+  const styles = [...TEMPLATES.map(([id, name]) => ({ id: String(id), name: String(name), learned: false })), ...libraryStyles.map((x) => ({ ...x, learned: true }))];
+  const nameOf = (id: string) => styles.find((x) => x.id === id)?.name ?? id;
+  const activeIds = auto ? splitStyles(auto.template) : [];
+  const active = activeIds.map((id) => styles.find((x) => x.id === id) ?? { id, name: id, learned: false });
+  const inactive = styles.filter((x) => !activeIds.includes(x.id));
+  const wanted = (inactiveOpen ? [...active, ...inactive] : active).map((x) => x.id).join(",");
+  const newest = runs.find((r) => r.status !== "failed" && r.status !== "running")?.batch_id ?? "";
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void (async () => {
+      const [a, b] = await Promise.all([
+        supabase!.from("reel_automation_runs").select("batch_id,template,created_at").neq("status", "failed").order("created_at", { ascending: false }).limit(150),
+        supabase!.from("dtm_render_batches").select("batch_id,template,created_at").order("created_at", { ascending: false }).limit(150),
+      ]);
+      const past = [...(a.data ?? []), ...(b.data ?? [])].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+      const seen = new Map<string, Promise<string[]>>();
+      const list = (batch: string) => { if (!seen.has(batch)) seen.set(batch, listPreviewSlugs(batch)); return seen.get(batch)!; };
+      await Promise.all(wanted.split(",").map(async (id) => {
+        let url: string | null = null;
+        for (const row of past.filter((r) => { const t = splitStyles(String(r.template)); return t.includes(id) || t.includes("all_versions"); }).slice(0, 4)) {
+          const slug = (await list(row.batch_id)).find((x) => x === id || x.startsWith(id + "-v"));
+          if (slug) { url = videoUrl(row.batch_id, slug); break; }
+        }
+        if (live) setThumbs((prev) => prev[id] === url ? prev : { ...prev, [id]: url });
+      }));
+    })();
+    return () => { live = false; };
+  }, [wanted, newest]);
+
   if (!auto) return <div style={{ padding: 24 }}><h2>Automations</h2><WorkingSpinner />{status && status !== "Loading..." && <p role="status">{status}</p>}</div>;
   const canRun = auto.footage.length > 0 && !busy;
+  const rendering = runs.filter((r) => r.status === "running" && !(ready[r.batch_id] || []).length);
+  const finished = runs.filter((r) => (ready[r.batch_id] || []).length);
+  const failed = runs.filter((r) => r.status === "failed" && !(ready[r.batch_id] || []).length);
+  const noVideo = runs.filter((r) => r.status !== "running" && r.status !== "failed" && !(ready[r.batch_id] || []).length);
+  const untilNext = auto.next_run_at ? new Date(auto.next_run_at).getTime() - now : null;
+  const lastRun = runs.find((r) => !rendering.includes(r));
+  const videoCount = finished.reduce((n, r) => n + ready[r.batch_id].length, 0);
+  const toggle = (id: string, on: boolean) => { const next = on ? [...activeIds, id] : activeIds.filter((x) => x !== id); if (next.length) void save({ template: next.join(",") }, nameOf(id) + (on ? " is on." : " is off.")); };
+  const presets = [60, 1440, 2880, 10080];
+  const custom = customOpen || !presets.includes(cadenceMins);
+  const deleteButtons = (run: Run) => confirming === run.id
+    ? <><button type="button" className="btn is-danger" onClick={() => deleteGeneration(run)} disabled={deleting === run.id}>{deleting === run.id ? "Deleting…" : (ready[run.batch_id] || []).length > 1 ? `Delete all ${ready[run.batch_id].length} from this run` : "Confirm delete"}</button><button type="button" className="btn is-quiet" onClick={() => setConfirming(null)}>Cancel</button></>
+    : <button type="button" className="btn is-danger" onClick={() => setConfirming(run.id)} aria-label={"Delete " + splitStyles(run.template).map(nameOf).join(" and ")}>Delete</button>;
+
   return (
-    <div style={{ padding: 24, maxWidth: 1100 }}>
-      <h2>Automations</h2>
-      {(busy || runs.some((r) => r.status === "running")) && <WorkingSpinner label="Rendering…" />}
-      
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
-        <button type="button" className="btn" onClick={() => choose(false)} disabled={busy} style={{ background: "#15803d", color: "#ffffff", border: "2px solid #14532d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.75 : 1 }}>Drive</button>
-        <button type="button" className="btn" onClick={() => choose(true)} disabled={busy || !auto.footage.length} style={{ background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Add</button>
-        <button type="button" className="btn" onClick={() => save({ footage: [], enabled: false }, "Cleared.")} disabled={busy || !auto.footage.length} style={{ background: "#f0fdf4", color: "#166534", border: "2px solid #15803d", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: busy || !auto.footage.length ? "not-allowed" : "pointer", opacity: busy || !auto.footage.length ? 0.8 : 1 }}>Clear</button>
-        <span style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 14px", borderRadius: 999, background: "#dcfce7", color: "#14532d", border: "2px solid #16a34a", fontWeight: 800 }}>{auto.footage.length} files</span>
+    <div className="auto">
+      <div className="auto-head">
+        <h2>Automations</h2>
+        <span className={auto.enabled ? "auto-pill is-on" : "auto-pill"}>{auto.enabled ? "Running on a timer" : "Paused"}</span>
+        {rendering.length > 0 && <span className="auto-pill is-busy">Rendering now</span>}
       </div>
-      {auto.footage.length > 0 && <details style={{ margin: "4px 0 8px" }}><summary style={{ cursor: "pointer", width: "fit-content", maxWidth: "100%", padding: "8px 14px", border: "1px solid rgba(22,163,74,.55)", borderRadius: 999, background: "rgba(22,163,74,.12)", fontWeight: 700 }} aria-label="Show or hide chosen files">{auto.footage.length} files</summary><ul style={{ maxHeight: 320, overflow: "auto", margin: "8px 0", paddingRight: 4 }}>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not indexed)" : ""}</li>)}</ul></details>}
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "18px 0" }}>
-        <fieldset aria-label="Automation templates" style={{ border: "1px solid rgba(22,163,74,.55)", borderRadius: 12, padding: "10px 14px" }}><legend style={{ fontWeight: 800, padding: "0 6px" }}>Templates</legend><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{[...TEMPLATES.map(([value, label]) => [value, label] as const), ...libraryStyles.map((s) => [s.id, s.name + " (Reverse-engineered)"] as const)].map(([value, label]) => { const selected = auto.template.split(",").map((x) => x.trim()).filter(Boolean); const on = selected.includes(value); return <label key={value} style={{ display: "inline-flex", gap: 6, alignItems: "center", padding: "8px 12px", borderRadius: 999, border: "2px solid " + (on ? "#15803d" : "#d1d5db"), background: on ? "#dcfce7" : "transparent", fontWeight: 700, cursor: "pointer" }}><input type="checkbox" checked={on} disabled={busy} onChange={() => { const next = on ? selected.filter((x) => x !== value) : [...selected, value]; if (next.length) void save({ template: next.join(",") }, next.length > 1 ? "Saved." : "Saved."); }} />{label}</label>; })}</div></fieldset>
-        <label>Cadence <select aria-label="Automation cadence" value={customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins) ? "custom" : cadenceMins} onChange={(e) => { if (e.target.value === "custom") { setCustomVal(String([60, 1440, 2880, 10080].includes(cadenceMins) ? 30 : cadenceMins)); setCustomOpen(true); } else saveCadence(Number(e.target.value)); }} className="btn"><option value={60}>Hourly</option><option value={1440}>Daily</option><option value={2880}>Every 2 days</option><option value={10080}>Weekly</option><option value="custom">Every N minutes…</option></select></label>{(customOpen || ![60, 1440, 2880, 10080].includes(cadenceMins)) && <span> Every <input aria-label="Minutes between generations" type="number" min={5} max={1440} step={5} value={customOpen ? customVal : cadenceMins} onChange={(e) => { setCustomOpen(true); setCustomVal(e.target.value); }} style={{ width: 72 }} /> minutes <button type="button" className="btn" disabled={busy} onClick={() => saveCadence(Math.min(1440, Math.max(5, Number(customOpen ? customVal : cadenceMins) || 30)))}>Set timer</button></span>}
+
+      <Stats items={[
+        auto.enabled
+          ? { label: "Next run", strong: true, value: untilNext === null ? "Not set" : untilNext <= 0 ? "Starting" : countdown(untilNext), note: auto.next_run_at ? <>at <When at={auto.next_run_at} /></> : undefined }
+          : { label: "Next run", value: "Paused", note: "Press Start to turn the timer on" },
+        { label: "Last run", value: lastRun ? clock(lastRun.created_at) : "None yet", note: lastRun ? [dayWord(lastRun.created_at), lastRun.status === "failed" ? "Failed" : "Finished"].filter(Boolean).join(", ") : undefined },
+        { label: "Repeats every", value: every(cadenceMins) },
+        { label: "Footage", value: auto.footage.length, note: unindexed.length ? `${unindexed.length} not ready yet` : auto.footage.length ? "files ready" : "Add clips from Drive" },
+      ]} />
+
+      <div className="auto-bar">
         {auto.enabled
-          ? <button type="button" className="btn" onClick={() => save({ enabled: false }, "Paused.")} disabled={busy}>Pause</button>
-          : <button type="button" className="btn" disabled={busy} onClick={() => void startAutomation()}>Start</button>}
-        <button type="button" className="btn" onClick={runNow} disabled={!canRun}>Run now</button>
-        <span>{auto.next_run_at ? "Next: " + fmtDateTime(auto.next_run_at) : ""}{auto.last_run_at ? "  Last: " + fmtDateTime(auto.last_run_at) : ""}</span>
+          ? <button type="button" className="btn is-quiet" onClick={() => save({ enabled: false }, "Paused.")} disabled={busy}>Pause</button>
+          : <button type="button" className="btn" disabled={!canRun} onClick={() => void startAutomation()}>Start</button>}
+        <button type="button" className={auto.enabled ? "btn" : "btn is-quiet"} onClick={runNow} disabled={!canRun}>Run now</button>
+        <label>Repeat <select aria-label="How often to run" value={custom ? "custom" : cadenceMins} onChange={(e) => { if (e.target.value === "custom") { setCustomVal(String(presets.includes(cadenceMins) ? 30 : cadenceMins)); setCustomOpen(true); } else saveCadence(Number(e.target.value)); }}><option value={60}>Every hour</option><option value={1440}>Every day</option><option value={2880}>Every 2 days</option><option value={10080}>Every week</option><option value="custom">Custom minutes</option></select></label>
+        {custom && <span className="auto-every"><input aria-label="Minutes between runs" type="number" min={5} max={1440} step={5} value={customOpen ? customVal : cadenceMins} onChange={(e) => { setCustomOpen(true); setCustomVal(e.target.value); }} /> min <button type="button" className="btn is-quiet" disabled={busy} onClick={() => saveCadence(Math.min(1440, Math.max(5, Number(customOpen ? customVal : cadenceMins) || 30)))}>Set timer</button></span>}
       </div>
       {status && <p role="status">{status}</p>}
-      <h3>Generations</h3>
-      {!runs.length && <p>No generations yet. Drive, then Start or Run now.</p>}
-      {runs.map((run) => (
-        <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
-          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {fmtDateTime(run.created_at)} · <RunStatusIcon state={(ready[run.batch_id]||[]).length ? "done" : run.status} /> {run.status}{run.status === "failed" && run.detail ? " · " + run.detail : ""}</p>
-          {confirming === run.id ? (<span style={{ display: "inline-flex", gap: 8, marginBottom: 10 }}><button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id} style={{ background: "#b91c1c", color: "#fff", border: "2px solid #991b1b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>{deleting === run.id ? "Deleting..." : "Confirm delete"}</button><button type="button" className="btn" onClick={() => setConfirming(null)} style={{ background: "#fff", color: "#172024", border: "2px solid #64748b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Cancel</button></span>) : (<button type="button" className="btn" onClick={() => setConfirming(run.id)} aria-label="Delete generation" style={{ marginBottom: 10, background: "#fef2f2", color: "#b91c1c", border: "2px solid #dc2626", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Delete</button>)}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
-            {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
-              const url = PREVIEW_BASE + run.batch_id + "/" + slug + ".mp4";
-              const isReady = (ready[run.batch_id] || []).includes(slug);
-              return (
-                <div key={slug}>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{(TEMPLATES.find(([v]) => v === slug) || [slug, slug])[1]}</div>
-                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : run.status === "running" ? <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div> : <div className="dtm-working"><RunStatusIcon state={run.status} /><span>{run.status === "failed" ? "Failed" : "Done"}</span></div>}
+
+      <section className="auto-section">
+        <header><h3>{auto.enabled ? "Active" : "Paused"}</h3><span className="auto-count">{active.length}</span></header>
+        {!auto.enabled && <p className="auto-hint">The timer is off, so none of these will run until you press Start.</p>}
+        <div className="auto-grid">
+          {active.map((x) => {
+            const isRendering = rendering.some((r) => splitStyles(r.template).includes(x.id));
+            return (
+              <article key={x.id} className={auto.enabled ? "auto-card is-on" : "auto-card is-on is-paused"}>
+                {thumbs[x.id] ? <HoverVideo key={thumbs[x.id]} src={thumbs[x.id]!} label={x.name} /> : <div className="auto-thumb auto-thumb-empty">{thumbs[x.id] === undefined ? "Loading preview" : "No video yet. The first one shows here when it finishes."}</div>}
+                <div className="auto-body">
+                  <div className="auto-name">{x.name}</div>
+                  <span className={isRendering ? "auto-pill is-busy" : auto.enabled ? "auto-pill is-on" : "auto-pill"}>{isRendering ? "Rendering" : auto.enabled ? "Active" : "Paused"}</span>
+                  {auto.enabled && auto.next_run_at && !isRendering && <p className="auto-when">Next <When at={auto.next_run_at} /></p>}
+                  <button type="button" className="btn is-quiet" disabled={busy || active.length === 1} title={active.length === 1 ? "One style has to stay on. Use Pause to stop everything." : undefined} onClick={() => toggle(x.id, false)}>Turn off</button>
                 </div>
-              );
-            })}
-          </div>
+              </article>
+            );
+          })}
         </div>
-      ))}
+
+        <details className="auto-fold" open={inactiveOpen} onToggle={(e) => setInactiveOpen(e.currentTarget.open)}>
+          <summary>Inactive <span className="auto-count">{inactive.length}</span></summary>
+          <div><div className="auto-grid">
+            {inactiveOpen && inactive.map((x) => (
+              <article key={x.id} className="auto-card">
+                {thumbs[x.id] ? <HoverVideo key={thumbs[x.id]} src={thumbs[x.id]!} label={x.name} /> : <div className="auto-thumb auto-thumb-empty">{thumbs[x.id] === undefined ? "Loading preview" : "No video yet"}</div>}
+                <div className="auto-body">
+                  <div className="auto-name">{x.name}</div>
+                  {x.learned && <p className="auto-when">Reverse engineered</p>}
+                  <button type="button" className="btn" disabled={busy} onClick={() => toggle(x.id, true)}>Turn on</button>
+                </div>
+              </article>
+            ))}
+          </div></div>
+        </details>
+      </section>
+
+      <section className="auto-section">
+        <header><h3>Footage</h3><span className="auto-count">{auto.footage.length} files</span></header>
+        <div className="auto-bar">
+          <button type="button" className="btn" onClick={() => choose(auto.footage.length > 0)} disabled={busy}>{auto.footage.length ? "Add from Drive" : "Choose from Drive"}</button>
+          <button type="button" className="btn is-quiet" onClick={() => choose(false)} disabled={busy || !auto.footage.length}>Replace all</button>
+          <button type="button" className="btn is-danger" onClick={() => save({ footage: [], enabled: false }, "Cleared.")} disabled={busy || !auto.footage.length}>Clear</button>
+        </div>
+        {auto.footage.length > 0 && <details className="auto-fold" style={{ marginTop: 0 }}><summary>Show files</summary><ul>{auto.footage.map((f) => <li key={f.id}>{f.name}{unindexed.includes(f.name) ? " (not ready yet)" : ""}</li>)}</ul></details>}
+      </section>
+
+      <section className="auto-section">
+        <header><h3>Generations</h3><span className="auto-count">{videoCount} finished</span></header>
+        {!runs.length && <p className="auto-hint">Nothing here yet. Add footage, then press Start or Run now.</p>}
+        <div className="auto-grid">
+          {rendering.map((run) => (
+            <article key={run.id} className="auto-card">
+              <div className="auto-thumb auto-thumb-empty"><WorkingSpinner label="Rendering" /></div>
+              <div className="auto-body"><div className="auto-name">{splitStyles(run.template).map(nameOf).join(" + ")}</div><p className="auto-when">Started <b>{clock(run.created_at)}</b></p></div>
+            </article>
+          ))}
+          {finished.flatMap((run) => (ready[run.batch_id] || []).map((slug) => {
+            const url = videoUrl(run.batch_id, slug); const name = nameOf(slug.replace(/-v\d$/, ""));
+            return (
+              <article key={run.id + slug} className="auto-card">
+                <HoverVideo src={url} label={name} />
+                <div className="auto-body">
+                  <div className="auto-name">{name}</div>
+                  <p className="auto-when"><b>{clock(run.created_at)}</b><br />{fullDate(run.created_at)}</p>
+                  <div className="auto-actions"><a className="btn is-quiet" href={url} target="_blank" rel="noreferrer">Open</a>{deleteButtons(run)}</div>
+                  <details className="auto-review"><summary>Approve or reject</summary><ReelFeedback batch={run.batch_id} template={slug} /></details>
+                </div>
+              </article>
+            );
+          }))}
+        </div>
+        {failed.length + noVideo.length > 0 && <details className="auto-fold"><summary>Didn't finish <span className="auto-count">{failed.length + noVideo.length}</span></summary><div>
+          {[...failed, ...noVideo].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((run) => (
+            <div key={run.id} className="auto-fail">
+              <div><div className="auto-name">{splitStyles(run.template).map(nameOf).join(" + ")}</div><p className="auto-when"><When at={run.created_at} /></p></div>
+              <div className="auto-actions">{deleteButtons(run)}</div>
+              <small>{run.status !== "failed" ? "Finished, but its preview is no longer stored." : /at least 3 media/i.test(run.detail ?? "") ? "Not enough clips could be loaded from Drive." : (run.detail || "The render failed.").replace(/^SystemExit: /, "")}</small>
+            </div>
+          ))}
+        </div></details>}
+      </section>
     </div>
   );
 }
