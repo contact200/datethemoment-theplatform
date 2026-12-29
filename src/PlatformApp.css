@@ -1146,3 +1146,9 @@ button.btn:disabled, .pl-main button:not([class]):disabled { opacity: .55; curso
   font-size: 11px;
   opacity: .7;
 }
+
+/* Working spinner — very visible */
+.dtm-working{display:flex;align-items:center;gap:18px;margin:20px 0;padding:20px;border:3px solid #2563eb;border-radius:16px;background:rgba(37,99,235,.14);font-size:22px;font-weight:800}
+.dtm-spinner{flex:0 0 auto;width:72px;height:72px;border-radius:50%;border:10px solid rgba(37,99,235,.25);border-top-color:#2563eb;border-right-color:#22c55e;animation:dtm-spin .7s linear infinite}
+.dtm-spinner-sm{width:56px;height:56px;border-width:8px}
+@keyframes dtm-spin{to{transform:rotate(360deg)}}
