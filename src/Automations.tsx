@@ -4,7 +4,7 @@ import { supabase } from "./lib/supabase";
 import { openDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 
-import { PREVIEW_SLUGS, TEMPLATES, WorkingSpinner, fmtDateTime, listPreviewSlugs } from "./ArchiveDriveCreate";
+import { PREVIEW_SLUGS, TEMPLATES, WorkingSpinner, RunStatusIcon, fmtDateTime, listPreviewSlugs } from "./ArchiveDriveCreate";
 import ReelFeedback from "./ReelFeedback";
 
 type Automation = { id: string; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null };
@@ -158,7 +158,7 @@ export default function Automations() {
       {!runs.length && <p>No generations yet. Drive, then Start or Run now.</p>}
       {runs.map((run) => (
         <div key={run.id} style={{ borderTop: "1px solid rgba(127,127,127,.35)", padding: "16px 0" }}>
-          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {fmtDateTime(run.created_at)} · {run.status}{run.status === "failed" && run.detail ? " · " + run.detail : ""}</p>
+          <p style={{ margin: "0 0 10px" }}><strong>{(TEMPLATES.find(([v]) => v === run.template) || [run.template, run.template])[1]}</strong> · {fmtDateTime(run.created_at)} · <RunStatusIcon state={(ready[run.batch_id]||[]).length ? "done" : run.status} /> {run.status}{run.status === "failed" && run.detail ? " · " + run.detail : ""}</p>
           {confirming === run.id ? (<span style={{ display: "inline-flex", gap: 8, marginBottom: 10 }}><button type="button" className="btn" onClick={() => deleteGeneration(run)} disabled={deleting === run.id} style={{ background: "#b91c1c", color: "#fff", border: "2px solid #991b1b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>{deleting === run.id ? "Deleting..." : "Confirm delete"}</button><button type="button" className="btn" onClick={() => setConfirming(null)} style={{ background: "#fff", color: "#172024", border: "2px solid #64748b", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Cancel</button></span>) : (<button type="button" className="btn" onClick={() => setConfirming(run.id)} aria-label="Delete generation" style={{ marginBottom: 10, background: "#fef2f2", color: "#b91c1c", border: "2px solid #dc2626", borderRadius: 10, padding: "10px 18px", minHeight: 44, fontWeight: 700, cursor: "pointer" }}>Delete</button>)}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
             {(run.template === "all_versions" ? PREVIEW_SLUGS : [run.template]).map((slug) => {
@@ -167,7 +167,7 @@ export default function Automations() {
               return (
                 <div key={slug}>
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>{(TEMPLATES.find(([v]) => v === slug) || [slug, slug])[1]}</div>
-                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : run.status === "running" ? <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div> : <p>—</p>}
+                  {isReady ? <><video src={url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 12 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={run.batch_id} template={slug} /></> : run.status === "running" ? <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div> : <div className="dtm-working"><RunStatusIcon state={run.status} /><span>{run.status === "failed" ? "Failed" : "Done"}</span></div>}
                 </div>
               );
             })}

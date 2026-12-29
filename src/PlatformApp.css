@@ -1147,8 +1147,10 @@ button.btn:disabled, .pl-main button:not([class]):disabled { opacity: .55; curso
   opacity: .7;
 }
 
-/* Working spinner — very visible */
-.dtm-working{display:flex;align-items:center;gap:18px;margin:20px 0;padding:20px;border:3px solid #2563eb;border-radius:16px;background:rgba(37,99,235,.14);font-size:22px;font-weight:800}
-.dtm-spinner{flex:0 0 auto;width:72px;height:72px;border-radius:50%;border:10px solid rgba(37,99,235,.25);border-top-color:#2563eb;border-right-color:#22c55e;animation:dtm-spin .7s linear infinite}
-.dtm-spinner-sm{width:56px;height:56px;border-width:8px}
+/* Status: small spinner while running, check done, X failed */
+.dtm-working{display:inline-flex;align-items:center;gap:8px;margin:10px 0;font-weight:700}
+.dtm-spinner{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:3px solid rgba(37,99,235,.25);border-top-color:#2563eb;animation:dtm-spin .7s linear infinite}
+.dtm-spinner-sm{width:16px;height:16px;border-width:2px}
+.dtm-check{color:#16a34a;font-weight:900;font-size:18px}
+.dtm-x{color:#dc2626;font-weight:900;font-size:18px}
 @keyframes dtm-spin{to{transform:rotate(360deg)}}
