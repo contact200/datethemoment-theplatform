@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import ReelFeedback from "./ReelFeedback";
 import UploadCreate from "./UploadCreate";
+import Stats from "./Stats";
+import { clock, dayWord } from "./lib/time";
 
-export function fmtDateTime(v: string | number) { const d = new Date(v); const date = d.toLocaleDateString("en-US", { month: "long", day: "2-digit", year: "numeric" }); const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); return date + " · " + time; }
 export function WorkingSpinner({ label = "Working…" }: { label?: string }) { return <div className="dtm-working" role="status" aria-live="polite"><span className="dtm-spinner" aria-hidden="true" /><span>{label}</span></div>; }
 export function RunStatusIcon({ state }: { state: string }) { if (state === "done" || state === "success" || state === "completed") return <span className="dtm-check" role="img" aria-label="Done">✓</span>; if (state === "failed" || state === "failure" || state === "cancelled") return <span className="dtm-x" role="img" aria-label="Failed">✕</span>; return <span className="dtm-spinner dtm-spinner-sm" role="img" aria-label="Running" />; }
 export async function fetchRunState(since: number): Promise<string> { try { const { data } = await supabase!.auth.getSession(); const r = await fetch("/.netlify/functions/run-status?since=" + since, { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); if (!r.ok) return "running"; const d = await r.json(); return d.state || "running"; } catch { return "running"; } }
@@ -289,7 +290,7 @@ export default function ArchiveDriveCreate() {
         </details>
       )}
       {busy ? <WorkingSpinner label="Working…" /> : batch && state.runState === "failed" ? <div className="dtm-working"><RunStatusIcon state="failed" /><span>Failed</span></div> : batch && ready.length >= (expected.length || 1) ? <div className="dtm-working"><RunStatusIcon state="done" /><span>Done</span></div> : batch ? <WorkingSpinner label="Rendering…" /> : null}
-      {state.dispatchedAt && batch && <p style={{ marginTop: 12 }}>{fmtDateTime(state.dispatchedAt)}</p>}
+      {state.dispatchedAt && batch && <Stats items={[{ label: "Started", value: clock(state.dispatchedAt), note: dayWord(state.dispatchedAt) || undefined }, { label: "Videos ready", value: `${ready.length} of ${expected.length || 1}` }]} />}
       {status && !busy && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
             <UploadCreate template={template} />
       

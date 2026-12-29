@@ -1,3 +1,4 @@
+import Stats from "./Stats"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { supabase } from "./lib/supabase"
 
@@ -309,7 +310,8 @@ export default function References({ organizationId }: { organizationId: string 
   return (
     <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 16, padding: 20, margin: "24px 0" }}>
       <h2 style={{ marginTop: 0 }}>References</h2>
-      <p style={{ opacity: .85 }}>Show the platform what you like — and what you hate. Every reference teaches the engine your taste, so renders get approved against this library, not by you watching every cut. {pending} waiting for your tap · {likes} approved steering renders</p>
+      <p style={{ opacity: .85 }}>Show the platform what you like — and what you hate. Every reference teaches the engine your taste, so renders get approved against this library, not by you watching every cut.</p>
+      <Stats items={[{ label: "Waiting for you", value: pending, strong: pending > 0 }, { label: "Approved", value: likes, note: "steering your renders" }]} />
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" style={btn(verdict === "like")} onClick={() => setVerdict("like")}>Like</button>
