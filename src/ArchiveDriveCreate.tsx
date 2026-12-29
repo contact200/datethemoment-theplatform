@@ -12,12 +12,12 @@ import { fetchTasteProfile } from "./lib/tasteProfile";
 
 
 
-export const TEMPLATES = [["adobe_moodboard","Adobe Moodboard"],["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
+export const TEMPLATES = [["adobe_moodboard","Adobe Moodboard"],["moodboard_nike_away","Moodboard Nike Away"],["moodboard_nike_home","Moodboard Nike Home"],["moodboard_salomon_grid","Moodboard Salomon Grid"],["moodboard_salomon_stack","Moodboard Salomon Stack"],["moodboard_nff_fragment","Moodboard NFF Fragment"],["moodboard_nff_float","Moodboard NFF Float"],["moodboard_pegasus","Moodboard Pegasus"],["moodboard_reccom","Moodboard RECCOM"],["moodboard_roughriders","Moodboard Roughriders"],["moodboard_sopka","Moodboard Sopka"],["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
 // TRAVEL (muse_fast slug kept for automation; travel alias in engine) + QUOTE ship in both dropdowns via TEMPLATES.
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
-export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong" && v !== "adobe_moodboard")
+export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong" && v !== "adobe_moodboard" && !v.startsWith("moodboard_"))
 // List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
 export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
 
@@ -187,7 +187,7 @@ export default function ArchiveDriveCreate() {
     // (engine pulls frames/photos), so Archive indexing is not required.
     let sentFiles = state.files
     let ensured: { indexed: { id: string; name: string }[]; failed: { id: string; name: string; reason: string }[] } = { indexed: state.files, failed: [] }
-    if (sentTemplate !== "adobe_moodboard") {
+    if (sentTemplate !== "adobe_moodboard" && !sentTemplate.startsWith("moodboard_")) {
       setState({ busy: true, status: "Checking indexing…" })
       ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
       if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
@@ -210,7 +210,7 @@ export default function ArchiveDriveCreate() {
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
         variations: sentVariations, diagnostic: new URLSearchParams(window.location.search).has("diagnostic"),
-        notes: sentTemplate === "adobe_moodboard" ? JSON.stringify({ template: "adobe_moodboard", taste_profile: await fetchTasteProfile() }) : undefined,
+        notes: sentTemplate === "adobe_moodboard" || sentTemplate.startsWith("moodboard_") ? JSON.stringify({ template: sentTemplate === "adobe_moodboard" ? "adobe_moodboard" : sentTemplate.replace("moodboard_","").replace(/_/g,"-"), taste_profile: await fetchTasteProfile() }) : undefined,
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
