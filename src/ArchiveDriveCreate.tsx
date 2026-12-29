@@ -186,7 +186,7 @@ export default function ArchiveDriveCreate() {
     // Adobe Moodboard fills moodboard TSX from the picked footage itself
     // (engine pulls frames/photos), so Archive indexing is not required.
     let sentFiles = state.files
-    let ensured: { indexed: typeof state.files; failed: { name: string }[] } = { indexed: state.files, failed: [] }
+    let ensured: { indexed: { id: string; name: string }[]; failed: { name: string }[] } = { indexed: state.files, failed: [] }
     if (sentTemplate !== "adobe_moodboard") {
       setState({ busy: true, status: "Checking indexing…" })
       ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
