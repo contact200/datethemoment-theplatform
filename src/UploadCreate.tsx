@@ -77,7 +77,7 @@ export default function UploadCreate({ template }: { template: string }) {
             if (dispatched) setPhase("rendering");
           }
         } else if (phase === "rendering") {
-          const slug = await findRenderPreview(batchId, PREVIEW_SLUGS);
+          const slug = await findRenderPreview(batchId, [template, ...PREVIEW_SLUGS]);
           if (!stopped && slug) {
             setReadySlug(slug);
             setPhase("ready");

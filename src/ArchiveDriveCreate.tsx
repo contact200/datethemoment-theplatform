@@ -8,15 +8,16 @@ import { ensureIndexed, failedNotice } from "./lib/autoIndex";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain";
+import { fetchTasteProfile } from "./lib/tasteProfile";
 
 
 
-export const TEMPLATES = [["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
+export const TEMPLATES = [["adobe_moodboard","Adobe Moodboard"],["auto","Auto"],["all_versions","ALL"],["muse","MUSE"],["muse_fast","TRAVEL"],["quote","QUOTE"],["talk","TALK"],["highlight","Highlight"],["hype","Hype"],["fast_cut","Fast Cut"],["speed_ramp","Speed Ramp"],["cinematic_slow","Cinematic Slow"],["art_of_living","Art of Living"],["city_chapter","City Chapter"],["detail","Detail"],["day_in_order","Day in Order"],["quiet_broll","Quiet B-Roll"],["youtubelong","Long Form"]] as const;
 // TRAVEL (muse_fast slug kept for automation; travel alias in engine) + QUOTE ship in both dropdowns via TEMPLATES.
 // Hype stays out of ALL because its combined render has diversity/overlap issues.
 type LibraryStyle = { id: string; name: string; description?: string }
 const TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_]{1,63}$/
-export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong")
+export const PREVIEW_SLUGS = TEMPLATES.map(([v]) => v).filter((v) => v !== "auto" && v !== "all_versions" && v !== "hype" && v !== "youtubelong" && v !== "adobe_moodboard")
 // List the batch folder instead of guessing slugs: hype/auto/variations are excluded above, so uploaded Telegram renders showed as missing.
 export async function listPreviewSlugs(batch: string): Promise<string[]> { try { const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list(`archive-previews/${batch}`, { limit: 100 }); return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4)).sort(); } catch { return []; } }
 
@@ -63,7 +64,7 @@ const STORAGE_KEY = "dtm-archive-create-v1"
 const BATCH_RE = /^[A-Za-z0-9._-]{1,128}$/
 
 function loadState(): CreateState {
-  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "auto", variations: 1, status: "", busy: false, dispatchedAt: null }
+  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", variations: 1, status: "", busy: false, dispatchedAt: null }
   let saved = empty
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -76,7 +77,7 @@ function loadState(): CreateState {
         expected: Array.isArray(p.expected) ? p.expected.filter(isExpectedSlug) : [],
       variations: p.variations !== undefined && VARIATION_COUNTS.includes(p.variations) ? p.variations : 1,
         unindexed: Array.isArray(p.unindexed) ? p.unindexed.filter((x): x is string => typeof x === "string") : [],
-        template: TEMPLATES.some(([v]) => v === p.template) || TEMPLATE_SLUG_RE.test(String(p.template || "")) ? String(p.template) : "auto",
+        template: TEMPLATES.some(([v]) => v === p.template) || TEMPLATE_SLUG_RE.test(String(p.template || "")) ? String(p.template) : "adobe_moodboard",
         status: typeof p.status === "string" ? p.status : "",
         busy: false,
         dispatchedAt: typeof p.dispatchedAt === "number" ? p.dispatchedAt : null,
@@ -181,13 +182,19 @@ export default function ArchiveDriveCreate() {
   async function create(seed = 0) {
     if (!state.files.length || state.busy) return
 
-    setState({ busy: true, status: "Checking indexing…" })
-    const ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
-    if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
-    if (!ensured.indexed.length) { setState({ busy: false }); return }
-    const sentIds = new Set(ensured.indexed.map((f) => f.id))
-    const sentFiles = state.files.filter((f) => sentIds.has(f.id))
     const sentTemplate = state.template
+    // Adobe Moodboard fills moodboard TSX from the picked footage itself
+    // (engine pulls frames/photos), so Archive indexing is not required.
+    let sentFiles = state.files
+    let ensured: { indexed: typeof state.files; failed: { name: string }[] } = { indexed: state.files, failed: [] }
+    if (sentTemplate !== "adobe_moodboard") {
+      setState({ busy: true, status: "Checking indexing…" })
+      ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
+      if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
+      if (!ensured.indexed.length) { setState({ busy: false }); return }
+      const sentIds = new Set(ensured.indexed.map((f) => f.id))
+      sentFiles = state.files.filter((f) => sentIds.has(f.id))
+    }
     const sentVariations = sentTemplate === "all_versions" || sentTemplate === "youtubelong" ? 1 : state.variations
     setState({ busy: true })
     try {
@@ -203,6 +210,7 @@ export default function ArchiveDriveCreate() {
           drive_items_b64: encodeDriveItemsB64(sentFiles),
           auto_render: true,
         variations: sentVariations, diagnostic: new URLSearchParams(window.location.search).has("diagnostic"),
+        notes: sentTemplate === "adobe_moodboard" ? JSON.stringify({ template: "adobe_moodboard", taste_profile: await fetchTasteProfile() }) : undefined,
       })
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
@@ -239,7 +247,7 @@ export default function ArchiveDriveCreate() {
 
   function clear() {
     if (state.busy) return
-    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "auto", status: "", dispatchedAt: null })
+    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", status: "", dispatchedAt: null })
   }
 
   return (
@@ -248,7 +256,7 @@ export default function ArchiveDriveCreate() {
         <button type="button" onClick={choose} disabled={busy} style={{ background: "#14532d", color: "#fff", border: "none", borderRadius: 14, padding: "20px 34px", fontSize: 22, fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 24px rgba(20,83,45,.35)" }}>
           Choose from Google Drive
         </button>
-        <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} className="btn">{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select aria-label="Template" value={template} onChange={(e) => setState({ template: e.target.value })} style={{ background: "#2563eb", color: "#fff", border: "3px solid #93c5fd", borderRadius: 12, padding: "14px 18px", fontSize: 16, fontWeight: 800, cursor: "pointer" }}>{allTemplates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <select aria-label="Variations" value={state.variations} disabled={busy || template === "all_versions" || template === "youtubelong"} onChange={(e) => setState({ variations: Number(e.target.value) })} className="btn">{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 cut" : n + " cuts"}</option>)}</select>
         <button type="button" onClick={() => create()} disabled={busy || !files.length} style={{ background: files.length ? "#111" : "transparent", color: files.length ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: files.length ? "pointer" : "not-allowed", opacity: files.length ? 1 : .45 }}>
           {busy ? "Creating..." : "Create video"}
