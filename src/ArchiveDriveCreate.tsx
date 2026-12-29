@@ -4,6 +4,8 @@ import UploadCreate from "./UploadCreate";
 
 export function fmtDateTime(v: string | number) { const d = new Date(v); const date = d.toLocaleDateString("en-US", { month: "long", day: "2-digit", year: "numeric" }); const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); return date + " · " + time; }
 export function WorkingSpinner({ label = "Working…" }: { label?: string }) { return <div className="dtm-working" role="status" aria-live="polite"><span className="dtm-spinner" aria-hidden="true" /><span>{label}</span></div>; }
+export function RunStatusIcon({ state }: { state: string }) { if (state === "done" || state === "success" || state === "completed") return <span className="dtm-check" role="img" aria-label="Done">✓</span>; if (state === "failed" || state === "failure" || state === "cancelled") return <span className="dtm-x" role="img" aria-label="Failed">✕</span>; return <span className="dtm-spinner dtm-spinner-sm" role="img" aria-label="Running" />; }
+export async function fetchRunState(since: number): Promise<string> { try { const { data } = await supabase!.auth.getSession(); const r = await fetch("/.netlify/functions/run-status?since=" + since, { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); if (!r.ok) return "running"; const d = await r.json(); return d.state || "running"; } catch { return "running"; } }
 
 
 import { openDrivePicker } from "./lib/drivePicker";
@@ -62,13 +64,14 @@ type CreateState = {
   status: string
   busy: boolean
   dispatchedAt: number | null
+  runState: string
 }
 
 const STORAGE_KEY = "dtm-archive-create-v1"
 const BATCH_RE = /^[A-Za-z0-9._-]{1,128}$/
 
 function loadState(): CreateState {
-  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", variations: 1, status: "", busy: false, dispatchedAt: null }
+  const empty: CreateState = { files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", variations: 1, status: "", busy: false, dispatchedAt: null, runState: "" }
   let saved = empty
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -85,12 +88,13 @@ function loadState(): CreateState {
         status: typeof p.status === "string" ? p.status : "",
         busy: false,
         dispatchedAt: typeof p.dispatchedAt === "number" ? p.dispatchedAt : null,
+        runState: typeof (p as any).runState === "string" ? (p as any).runState : "",
       }
     }
   } catch { /* storage unavailable: start clean */ } /* Batches saved before expected was persisted: derive it from the saved template so a reload shows the right tile. */ if (saved.batch && !saved.expected.length) saved.expected = saved.template === "all_versions" ? [...PREVIEW_SLUGS] : [saved.template]
   const fromUrl = new URLSearchParams(location.search).get("batch") || ""
   if (fromUrl && BATCH_RE.test(fromUrl) && fromUrl !== saved.batch) {
-    return { ...saved, batch: fromUrl, ready: [], expected: [], status: "", dispatchedAt: null }
+    return { ...saved, batch: fromUrl, ready: [], expected: [], status: "", dispatchedAt: null, runState: "" }
   }
   return saved
 }
@@ -101,8 +105,8 @@ const listeners = new Set<() => void>()
 function setState(patch: Partial<CreateState>) {
   state = { ...state, ...patch }
   try {
-    const { files, batch, ready, expected, template, status, dispatchedAt } = state
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, expected, template, status, dispatchedAt }))
+    const { files, batch, ready, expected, template, status, dispatchedAt, runState } = state
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, batch, ready, expected, template, status, dispatchedAt, runState }))
   } catch { /* storage unavailable: session state still holds */ }
   listeners.forEach((l) => l())
   syncPolling()
@@ -138,14 +142,15 @@ async function checkPreviews(batch: string) {
 }
 
 function syncPolling() {
-  const needed = state.batch && state.ready.length < (state.expected.length || PREVIEW_SLUGS.length) ? state.batch : ""
+  const needed = state.batch && state.runState !== "failed" && state.ready.length < (state.expected.length || PREVIEW_SLUGS.length) ? state.batch : ""
   if (needed === pollBatch) return
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = undefined
   pollBatch = needed
   if (!needed) return
-  void checkPreviews(needed)
-  pollTimer = setInterval(() => { void checkPreviews(needed) }, 8000)
+  const tick = async () => { void checkPreviews(needed); if (state.dispatchedAt) { const rs = await fetchRunState(state.dispatchedAt); if (state.batch === needed && rs !== state.runState) setState(rs === "failed" ? { runState: rs, status: "Failed." } : { runState: rs }); } };
+  void tick()
+  pollTimer = setInterval(() => { void tick() }, 10000)
 }
 
 syncPolling()
@@ -219,7 +224,7 @@ export default function ArchiveDriveCreate() {
       if (!res.ok) throw new Error(`Create failed (${res.status}). Nothing was rendered.`)
       void recordRenderBatch({ batch_id: batchId, source: "drive", template: sentTemplate, file_ids: sentFiles.map((f) => f.id) });
       // Only a dispatched render is shown as running.
-      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering…" : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering…" : "Rendering…")) })
+      setState({ batch: batchId, ready: [], expected: expectedFor(sentTemplate, sentVariations), variations: sentVariations, dispatchedAt: Date.now(), runState: "running", status: (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + (sentTemplate === "all_versions" ? "Rendering…" : (new URLSearchParams(window.location.search).has("diagnostic") ? "Rendering…" : "Rendering…")) })
     } catch (e) {
       setState({ status: e instanceof Error ? e.message : "Create failed. Nothing was rendered." })
     } finally { setState({ busy: false }) }
@@ -251,7 +256,7 @@ export default function ArchiveDriveCreate() {
 
   function clear() {
     if (state.busy) return
-    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", status: "", dispatchedAt: null })
+    setState({ files: [], batch: "", ready: [], expected: [], unindexed: [], template: "adobe_moodboard", status: "", dispatchedAt: null, runState: "" })
   }
 
   return (
@@ -283,7 +288,7 @@ export default function ArchiveDriveCreate() {
           </ul>
         </details>
       )}
-      {(busy || (batch && ready.length < (expected.length || 1))) && <WorkingSpinner label="Rendering…" />}
+      {busy ? <WorkingSpinner label="Working…" /> : batch && state.runState === "failed" ? <div className="dtm-working"><RunStatusIcon state="failed" /><span>Failed</span></div> : batch && ready.length >= (expected.length || 1) ? <div className="dtm-working"><RunStatusIcon state="done" /><span>Done</span></div> : batch ? <WorkingSpinner label="Rendering…" /> : null}
       {state.dispatchedAt && batch && <p style={{ marginTop: 12 }}>{fmtDateTime(state.dispatchedAt)}</p>}
       {status && !busy && <p role="status" style={{ marginTop: 16 }}>{status}</p>}
             <UploadCreate template={template} />
@@ -295,7 +300,7 @@ export default function ArchiveDriveCreate() {
             return (
               <div key={slug}>
                 <strong>{label}</strong>
-                {ready.includes(slug) ? (<><video controls preload="metadata" src={url} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={batch} template={slug} /></>) : <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div>}
+                {ready.includes(slug) ? (<><video controls preload="metadata" src={url} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} /><div><a href={url} target="_blank" rel="noreferrer">Open / download</a></div><ReelFeedback batch={batch} template={slug} /></>) : state.runState === "failed" ? <div className="dtm-working"><RunStatusIcon state="failed" /><span>Failed</span></div> : <div className="dtm-working"><span className="dtm-spinner dtm-spinner-sm" aria-hidden="true" /><span>Rendering…</span></div>}
               </div>
             )
           })}
