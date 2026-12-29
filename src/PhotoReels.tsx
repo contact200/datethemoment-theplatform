@@ -15,6 +15,7 @@ export default function PhotoReels() {
   const [drive, setDrive] = useState<DriveFootageItem[]>([])
   const [urls, setUrls] = useState("")
   const [variations, setVariations] = useState(1)
+  const [template, setTemplate] = useState("adobe_moodboard")
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   const [batch, setBatch] = useState("")
@@ -60,7 +61,7 @@ export default function PhotoReels() {
       }
       const batchId = `archive-${crypto.randomUUID()}`
       const taste = await fetchTasteProfile()
-      const notes = JSON.stringify({ photo_urls: urlList, upload_paths: uploadPaths, taste_profile: taste })
+      const notes = JSON.stringify({ photo_urls: urlList, upload_paths: uploadPaths, taste_profile: taste, template })
       const res = await dispatchToEngine({
         style: "numbered_archive", style_name: "action_photo", mode: "plan",
         photo_urls: [], video_urls: [], batch_id: batchId,
@@ -92,6 +93,13 @@ export default function PhotoReels() {
         <button type="button" onClick={create} disabled={busy || total < 3} style={{ background: total >= 3 ? "#111" : "transparent", color: total >= 3 ? "#fff" : "inherit", border: "2px solid currentColor", borderRadius: 14, padding: "18px 28px", fontSize: 18, fontWeight: 700, cursor: total >= 3 ? "pointer" : "not-allowed", opacity: total >= 3 ? 1 : .45 }}>
           {busy ? "Creating..." : "Create reel"}
         </button>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 16 }}>
+        <span style={{ fontWeight: 800 }}>Style</span>
+        {[["adobe_moodboard", "Adobe Moodboard"], ["auto", "Auto"]].map(([value, label]) => (
+          <button key={value} type="button" disabled={busy} onClick={() => setTemplate(value)} aria-pressed={template === value}
+            style={{ background: template === value ? "#2563eb" : "#1d4ed8", color: "#fff", border: template === value ? "3px solid #93c5fd" : "3px solid transparent", borderRadius: 12, padding: "12px 22px", fontSize: 16, fontWeight: 800, cursor: "pointer", opacity: template === value ? 1 : .75 }}>{label}</button>
+        ))}
       </div>
       <textarea aria-label="Photo URLs" placeholder="…or paste photo URLs, one per line (up to 100)" value={urls} onChange={(e) => setUrls(e.target.value)} rows={3} style={{ width: "100%", marginTop: 14, borderRadius: 12, padding: 12 }} />
       {total > 0 && <p>{total} photo(s) ready{drive.length ? ` · ${drive.length} Drive` : ""}{uploads.length ? ` · ${uploads.length} upload` : ""}{urlList.length ? ` · ${urlList.length} URL` : ""}</p>}
