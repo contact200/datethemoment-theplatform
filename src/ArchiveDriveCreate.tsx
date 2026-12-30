@@ -174,7 +174,7 @@ export default function ArchiveDriveCreate() {
     })()
     return () => { live = false }
   }, [])
-  const allTemplates: readonly (readonly [string, string])[] = [...TEMPLATES, ...libraryStyles.filter((x) => !TEMPLATES.some(([v]) => v === x.id)).map((x): readonly [string, string] => [x.id, `${x.name} (Reverse-engineered)`])]
+  const allTemplates: readonly (readonly [string, string])[] = [...TEMPLATES, ...libraryStyles.filter((x) => !TEMPLATES.some(([v]) => v === x.id)).map((x): readonly [string, string] => [x.id, x.name])]
 
 
   async function choose() {
