@@ -7,6 +7,7 @@ import { validateDriveDocs, type DriveFootageItem } from "./driveFootage";
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const API_KEY = import.meta.env.VITE_GOOGLE_PICKER_API_KEY as string | undefined;
 const PROJECT_NUMBER = import.meta.env.VITE_GOOGLE_CLOUD_PROJECT_NUMBER as string | undefined;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 type PickerDoc = { id?: string; name?: string; mimeType?: string; sizeBytes?: number | string };
 type PickerData = { action?: string; docs?: PickerDoc[] };
 function loadScript(src: string): Promise<void> {
@@ -31,7 +32,7 @@ export async function requestDriveAccessToken(hint?: string): Promise<string> {
     client.requestAccessToken({ prompt: "" });
   });
 }
-export async function openDrivePicker(maxVideos = 200): Promise<DriveFootageItem[] | null> {
+export async function openDrivePicker(maxVideos = 200, photos = false): Promise<DriveFootageItem[] | null> {
   if (!CLIENT_ID || !API_KEY) throw new Error("Google Drive picker is not configured.");
   await loadScript("https://apis.google.com/js/api.js");
   const token = await requestDriveAccessToken();
@@ -41,20 +42,20 @@ export async function openDrivePicker(maxVideos = 200): Promise<DriveFootageItem
     const view = new g.google.picker.DocsView()
       .setIncludeFolders(true)
       .setSelectFolderEnabled(false)
-      .setMimeTypes("video/mp4,video/quicktime,application/vnd.google-apps.folder");
+      .setMimeTypes((photos ? PHOTO_TYPES.join(",") + "," : "") + "video/mp4,video/quicktime,application/vnd.google-apps.folder");
     const builder = new g.google.picker.PickerBuilder()
       .addView(view)
       .setOAuthToken(token)
       .setDeveloperKey(API_KEY)
       .enableFeature(g.google.picker.Feature.MULTISELECT_ENABLED)
       .enableFeature(g.google.picker.Feature.SUPPORT_DRIVES)
-      .setTitle("Choose video files from your Drive")
+      .setTitle(photos ? "Choose videos or photos from your Drive" : "Choose video files from your Drive")
       .setCallback((data: PickerData) => {
         if (data.action === g.google.picker.Action.CANCEL) { resolve(null); return; }
         if (data.action !== g.google.picker.Action.PICKED) return;
         try {
-          const docs = (data.docs || []).filter((d) => d.id && (d.mimeType === "video/mp4" || d.mimeType === "video/quicktime"));
-          if (docs.length > maxVideos) throw new Error("Choose at most " + maxVideos + " videos at a time.");
+          const docs = (data.docs || []).filter((d) => d.id && (d.mimeType === "video/mp4" || d.mimeType === "video/quicktime" || (photos && PHOTO_TYPES.includes(d.mimeType || ""))));
+          if (docs.length > maxVideos) throw new Error("Choose at most " + maxVideos + " files at a time.");
           resolve(validateDriveDocs(docs.map((d) => ({ id: d.id as string, name: d.name || "Video", mimeType: d.mimeType as string, sizeBytes: d.sizeBytes })), maxVideos).items);
         } catch (e) { reject(e); }
       });

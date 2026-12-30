@@ -39,7 +39,7 @@ export default function PhotoReels() {
 
   async function chooseDrive() {
     try {
-      const picked = await openDrivePicker(40)
+      const picked = await openDrivePicker(40, true)
       if (!picked) return
       const photos = picked.filter((f) => f.kind === "photo")
       setDrive(photos)

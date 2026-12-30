@@ -22,6 +22,12 @@ async function verifySupabaseUser(req) {
   const user = await r.json().catch(() => null)
   return user && user.id ? user : null
 }
+// What the Reverse Engineer page needs to show and edit a recreated template.
+function template(s) {
+  const r = s.recreation
+  if (!r) return {}
+  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), cannot_match: s.about?.cannot_match || [] }
+}
 const titleCase = (id) => id.split(/[_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
 export default async (req) => {
   if (req.method !== "GET") return json(405, { error: "GET only" })
@@ -35,15 +41,17 @@ export default async (req) => {
     const entries = (await listRes.json()).filter((e) => e.type === "file" && e.name.endsWith(".json"))
     const styles = (await Promise.all(entries.map(async (e) => {
       const id = e.name.replace(/\.json$/, "")
-      let name = titleCase(id), description = ""
+      let name = titleCase(id), description = "", more = {}
       try {
         const r = await fetch(e.url, { headers: { ...headers, Accept: "application/vnd.github.raw+json" } })
-        if (r.ok) { const s = await r.json(); if (s.kind && s.kind !== "style") return null; name = s.style_name || s.name || name; description = s.summary || s.description || "" }
+        if (r.ok) { const s = await r.json(); if (s.kind && s.kind !== "style") return null; name = s.style_name || s.name || name; description = s.summary || s.description || ""; more = template(s) }
       } catch { /* keep filename-derived name */ }
-      return { id, name, description, source: "reverse-engineered" }
+      return { id, name, description, source: "reverse-engineered", ...more }
     }))).filter(Boolean)
     styles.sort((a, b) => a.name.localeCompare(b.name))
-    return json(200, { styles, degraded: false })
+    // Drafts and hidden templates stay off the pickers until he saves them.
+    const everything = new URL(req.url).searchParams.has("all")
+    return json(200, { styles: everything ? styles : styles.filter((s) => !s.status || s.status === "saved"), degraded: false })
   } catch (err) {
     return json(200, { styles: FALLBACK.map((s) => ({ ...s, description: "", source: "reverse-engineered" })), degraded: true, detail: String((err && err.message) || err) })
   }
