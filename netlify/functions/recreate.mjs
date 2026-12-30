@@ -12,11 +12,18 @@ const isLink = (v) => { try { return v.length <= 1000 && new URL(v).protocol ===
 
 // Step names in reverse-engineer.yml -> what the page shows.
 const STEPS = [
-  ["Get the video", "Getting the video", "That link could not be downloaded. It may be private. Upload the video instead."],
+  ["Get the video", "Getting the video", "That link could not be downloaded. Upload the video instead."],
   ["Rebuild it", "Studying every frame and rebuilding it", "The video downloaded, but rebuilding it failed."],
   ["Save the draft", "Saving the draft", "The rebuild worked, but saving it failed."],
   ["Try it with your footage", "Trying it with your footage", ""],
 ]
+
+// reverse-engineer.yml runs one "Reason: ..." step when a download fails.
+const REASONS = {
+  limited: "Instagram only shows this post to people who are signed in. It may have an age limit, be private, or be removed, so the platform can't open it. Save or screen-record it on your phone, then upload that here.",
+  photos: "That post has photos but no video. Try a link to a video or reel.",
+  busy: "The site is refusing downloads right now, after several tries. Try again in a few minutes, or upload the video.",
+}
 
 async function signedIn(req) {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()
@@ -37,12 +44,13 @@ export function progressFrom(run, steps) {
   const done = STEPS.filter(([n]) => at(n)?.conclusion === "success").length
   const current = STEPS.find(([n]) => at(n)?.status === "in_progress") || STEPS[Math.min(done, STEPS.length - 1)]
   const failed = STEPS.find(([n]) => at(n)?.conclusion === "failure")
+  const reason = Object.keys(REASONS).find((r) => at(`Reason: ${r}`)?.conclusion === "success")
   const saved = at("Save the draft")?.conclusion === "success"
   const out = { step: done, steps: STEPS.length, label: run.status === "queued" ? "Waiting to start" : current[1], saved }
   if (run.status !== "completed") return { ...out, state: "running" }
   if (run.conclusion === "success") return { ...out, state: "done" }
   if (saved) return { ...out, state: "done", sample_failed: true }
-  return { ...out, state: "failed", error: run.conclusion === "cancelled" ? "This was cancelled on GitHub." : failed?.[2] || "Setup failed on GitHub before it reached your video. Try again.", url: run.html_url }
+  return { ...out, state: "failed", error: run.conclusion === "cancelled" ? "This was cancelled on GitHub." : REASONS[reason] || failed?.[2] || "Setup failed on GitHub before it reached your video. Try again.", upload: failed?.[0] === "Get the video", url: run.html_url }
 }
 
 export default async (req) => {

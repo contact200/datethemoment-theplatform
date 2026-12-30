@@ -13,8 +13,8 @@ import "./recreate.css"
 // with his clips or photos. Saved templates also appear in Reel Generator and
 // Automations.
 type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; cannot_match: string[] }
-type Progress = { state: "running" | "done" | "failed"; step: number; steps: number; label: string; saved?: boolean; sample_failed?: boolean; error?: string }
-type Job = { batch: string; name: string; url: string }
+type Progress = { state: "running" | "done" | "failed"; step: number; steps: number; label: string; saved?: boolean; sample_failed?: boolean; error?: string; upload?: boolean }
+type Job = { batch: string; name: string; url: string; notes?: string }
 type Version = { batch: string; slugs: string[]; since: number; finished?: boolean }
 
 const PREVIEWS = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/"
@@ -105,11 +105,13 @@ export default function ReverseEngineer() {
       }
       const title = name.trim() || "New template"
       const d = await call("recreate", { action: "create", reference: ref, name: title, notes: notes.trim() })
-      const next = { batch: d.batch as string, name: title, url: file ? "" : link }
+      const next = { batch: d.batch as string, name: title, url: file ? "" : link, notes: notes.trim() }
       remember(next); setProgress(null); setJob(next); setReference(""); setFile(null); setName(""); setNotes(""); setMessage("")
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not start. Try again.") } finally { setBusy(false) }
   }
 
+  // Back to the form with everything he typed still there.
+  const retry = (withLink: boolean) => { if (!job) return; remember(null); setReference(withLink ? job.url : ""); setName(job.name); setNotes(job.notes ?? ""); setJob(null); setProgress(null) }
   const change = (id: string, patch: Partial<Template>) => setTemplates((all) => (all ?? []).map((t) => t.id === id ? { ...t, ...patch } : t).filter((t) => t.status !== "hidden"))
   const drafts = (templates ?? []).filter((t) => t.status === "draft"), saved = (templates ?? []).filter((t) => t.status === "saved")
   const current = (templates ?? []).find((t) => t.id === open)
@@ -137,7 +139,9 @@ export default function ReverseEngineer() {
     {job && <section className="re-job" aria-live="polite">
       <strong>{job.name}</strong>
       {progress?.state === "failed"
-        ? <><p>{progress.error}</p><button type="button" className="btn is-quiet" onClick={() => { remember(null); setReference(job.url); setName(job.name); setJob(null); setProgress(null) }}>Try again</button></>
+        ? <><p>{progress.error}</p><div className="auto-actions">
+          {progress.upload && <button type="button" className="btn re-go" onClick={() => { retry(false); pick.current?.click() }}>Upload the video</button>}
+          <button type="button" className="btn is-quiet" onClick={() => retry(true)}>{progress.upload ? "Try the link again" : "Try again"}</button></div></>
         : <><div className="re-bar" role="progressbar" aria-valuemin={0} aria-valuemax={progress?.steps ?? 4} aria-valuenow={progress?.step ?? 0}><i style={{ width: `${((progress?.step ?? 0) + .5) / ((progress?.steps ?? 4) + .5) * 100}%` }} /></div>
           <p>{progress?.label ?? "Waiting to start"}. You can leave this page and come back.</p></>}
     </section>}

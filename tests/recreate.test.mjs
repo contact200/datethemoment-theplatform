@@ -14,7 +14,9 @@ const post = async (body, auth = "Bearer a") => { sent = []; return handler(new 
 
 test("progress follows the workflow steps", () => {
   assert.equal(progressFrom({ status: "in_progress" }, [step("Get the video", "completed", "success"), step("Rebuild it", "in_progress")]).label, "Studying every frame and rebuilding it")
-  assert.match(progressFrom({ status: "completed", conclusion: "failure" }, [step("Get the video", "completed", "failure")]).error, /private/)
+  assert.match(progressFrom({ status: "completed", conclusion: "failure" }, [step("Get the video", "completed", "failure")]).error, /could not be downloaded/)
+  const limited = progressFrom({ status: "completed", conclusion: "failure" }, [step("Get the video", "completed", "failure"), step("Reason: limited", "completed", "success"), step("Reason: photos", "completed", "skipped")])
+  assert.match(limited.error, /signed in/); assert.equal(limited.upload, true)
   const partly = progressFrom({ status: "completed", conclusion: "failure" }, [step("Save the draft", "completed", "success"), step("Try it with your footage", "completed", "failure")])
   assert.deepEqual([partly.state, partly.sample_failed], ["done", true])
 })
