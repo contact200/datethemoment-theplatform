@@ -16,7 +16,8 @@ export function adInputs(ad) {
   if (typeof footage !== "string" || footage.length > 55000 || !/^[A-Za-z0-9+/_=-]*$/.test(footage)) return null
   if (!Array.isArray(photos) || photos.length > 60 || !photos.every((x) => typeof x === "string" && PHOTO.test(x))) return null
   if ((!footage && !photos.length) || ![1, 3, 5].includes(ad.versions)) return null
-  return { about: ad.about || "", footage, photos: JSON.stringify(photos), samples: String(ad.versions), send: String(ad.send === true) }
+  if (!["", "business", "personal", "travel"].includes(ad.voice ?? "")) return null
+  return { about: ad.about || "", voice: ad.voice || "", footage, photos: JSON.stringify(photos), samples: String(ad.versions), send: String(ad.send === true) }
 }
 const isLink = (v) => { try { return v.length <= 1000 && new URL(v).protocol === "https:" } catch { return false } }
 

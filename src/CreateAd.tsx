@@ -24,6 +24,7 @@ export default function CreateAd() {
   const [link, setLink] = useState("")
   const [video, setVideo] = useState<File | null>(null)
   const [idea, setIdea] = useState("")
+  const [voice, setVoice] = useState("business")
   const [drive, setDrive] = useState<DriveFootageItem[]>([])
   const [photos, setPhotos] = useState<File[]>([])
   const [versions, setVersions] = useState(3)
@@ -85,11 +86,11 @@ export default function CreateAd() {
       const next: Job = { batch: "", idea: words, style: styles?.find((s) => s.id === style)?.name ?? "New style", versions, since: Date.now(), fresh: from === "new" }
       if (from === "new") {
         if (video) setNote("Uploading the video…")
-        const d = await call("recreate", { action: "create", reference: video ? await uploadReference(video) : link.trim(), name: words.slice(0, 40).trim() || "New ad style", notes: "", follow: "look", ad: { about: words, footage, photos: paths, versions, send: telegram } })
+        const d = await call("recreate", { action: "create", reference: video ? await uploadReference(video) : link.trim(), name: words.slice(0, 40).trim() || "New ad style", notes: "", follow: "look", ad: { about: words, voice, footage, photos: paths, versions, send: telegram } })
         next.batch = d.batch
       } else {
         next.batch = `archive-${crypto.randomUUID()}`
-        const r = await dispatchToEngine({ style: "numbered_archive", style_name: style, mode: "plan", photo_urls: [], video_urls: [], batch_id: next.batch, drive_items_b64: footage, auto_render: true, variations: versions, diagnostic: !telegram, notes: JSON.stringify({ upload_paths: paths, about: words }) })
+        const r = await dispatchToEngine({ style: "numbered_archive", style_name: style, mode: "plan", photo_urls: [], video_urls: [], batch_id: next.batch, drive_items_b64: footage, auto_render: true, variations: versions, diagnostic: !telegram, notes: JSON.stringify({ upload_paths: paths, about: words, voice }) })
         if (!r.ok) throw new Error("GitHub did not start. Nothing was made.")
       }
       remember(next); setState({ slugs: [], label: "Starting", done: false }); setJob(next); setNote(warning)
@@ -125,6 +126,9 @@ export default function CreateAd() {
         {video ? <button type="button" className="btn is-quiet" disabled={busy} onClick={() => setVideo(null)}>Remove</button> : <button type="button" className="btn is-quiet" disabled={busy} onClick={() => videoInput.current?.click()}>Upload a video</button>}
         <input ref={videoInput} type="file" accept="video/*" hidden onChange={(e) => { setVideo(e.target.files?.[0] ?? null); e.currentTarget.value = "" }} />
       </div>}
+
+      <label className="re-field">Speaking as
+        <select value={voice} disabled={busy} onChange={(e) => setVoice(e.target.value)}><option value="business">My business</option><option value="personal">Me</option><option value="travel">My travel</option></select></label>
 
       <div className="re-field"><span>Your footage</span>
         <div className="auto-actions">
