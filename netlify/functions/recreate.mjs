@@ -89,6 +89,17 @@ export default async (req) => {
       const r = await dispatch("reverse-engineer.yml", { reference_url: ref, style_name: p.name.trim(), notes: p.notes || "", batch_id: batch, sample: "true", follow: p.follow || "look", ...ad })
       return r.ok ? json(202, { batch }) : json(502, { error: "GitHub did not start the rebuild." })
     }
+    if (p?.action === "cancel") {
+      if (!BATCH.test(p.batch || "")) return json(400, { error: "Unknown request" })
+      const r = await github("/workflows/reverse-engineer.yml/runs?per_page=50")
+      if (!r.ok) return json(502, { error: "GitHub did not answer. Try again." })
+      const run = ((await r.json()).workflow_runs || []).find((x) => x.display_title === `recreate ${p.batch}`)
+      // Failed and finished runs have nothing left to stop.
+      if (!run) return json(409, { error: "It has not started yet. Try again in a few seconds." })
+      if (run.status === "completed") return json(200, { ok: true })
+      const c = await github(`/runs/${run.id}/cancel`, { method: "POST" })
+      return c.ok || c.status === 409 ? json(202, { ok: true }) : json(502, { error: "GitHub could not cancel it. Try again." })
+    }
     if (p?.action === "edit") {
       const change = {}
       if (p.name !== undefined) { if (!text(p.name, 80) || !p.name.trim()) return json(400, { error: "Give it a name." }); change.name = p.name.trim() }

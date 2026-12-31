@@ -107,6 +107,15 @@ export default function ReverseEngineer() {
 
   // Back to the form with everything he typed still there.
   const retry = (withLink: boolean) => { if (!job) return; remember(null); setReference(withLink ? job.url : ""); setName(job.name); setNotes(job.notes ?? ""); setFollow(job.follow ?? "look"); setJob(null); setProgress(null) }
+  // A failed run is already over, so this only clears it. A running one is stopped on GitHub first.
+  async function cancel() {
+    if (!job) return
+    setBusy(true); setMessage("")
+    try {
+      if (progress?.state !== "failed") await call("recreate", { action: "cancel", batch: job.batch })
+      remember(null); setJob(null); setProgress(null)
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not cancel. Try again.") } finally { setBusy(false) }
+  }
   const change = (id: string, patch: Partial<Template>) => setTemplates((all) => (all ?? []).map((t) => t.id === id ? { ...t, ...patch } : t).filter((t) => t.status !== "hidden"))
   const drafts = (templates ?? []).filter((t) => t.status === "draft"), saved = (templates ?? []).filter((t) => t.status === "saved")
   const current = (templates ?? []).find((t) => t.id === open)
@@ -139,9 +148,11 @@ export default function ReverseEngineer() {
       {progress?.state === "failed"
         ? <><p>{progress.error}</p><div className="auto-actions">
           {progress.upload && <button type="button" className="btn re-go" onClick={() => { retry(false); pick.current?.click() }}>Upload the video</button>}
-          <button type="button" className="btn is-quiet" onClick={() => retry(true)}>{progress.upload ? "Try the link again" : "Try again"}</button></div></>
+          <button type="button" className="btn is-quiet" onClick={() => retry(true)}>{progress.upload ? "Try the link again" : "Try again"}</button>
+          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void cancel()}>Cancel request</button></div></>
         : <><div className="re-bar" role="progressbar" aria-valuemin={0} aria-valuemax={progress?.steps ?? 4} aria-valuenow={progress?.step ?? 0}><i style={{ width: `${((progress?.step ?? 0) + .5) / ((progress?.steps ?? 4) + .5) * 100}%` }} /></div>
-          <p>{progress?.label ?? "Waiting to start"}. You can leave this page and come back.</p></>}
+          <p>{progress?.label ?? "Waiting to start"}. You can leave this page and come back.</p>
+          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => { if (window.confirm(`Cancel "${job.name}"?`)) void cancel() }}>Cancel request</button></>}
     </section>}
 
     {current && <Detail key={current.id} t={current} onChange={(p) => change(current.id, p)} onClose={() => setOpen(null)} />}

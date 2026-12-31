@@ -107,7 +107,7 @@ export default function CreateAd() {
       {!state.done && <p>{state.label}. {state.slugs.length > 0 ? `${state.slugs.length} of ${job.versions} ready. ` : ""}You can leave this page and come back.</p>}
       {state.error && <p>{state.error}</p>}
       {state.slugs.length > 0 && <div className="re-versions">{state.slugs.map((s, i) => <figure key={s}><video controls playsInline preload="metadata" src={`${PREVIEWS}${job.batch}/${s}.mp4`} /><figcaption>Version {i + 1} <a href={`${PREVIEWS}${job.batch}/${s}.mp4`} target="_blank" rel="noreferrer">Open</a></figcaption></figure>)}</div>}
-      {state.done && <button type="button" className="btn is-quiet" onClick={clear}>Clear</button>}
+      {state.done && <button type="button" className="btn is-quiet" onClick={clear}>{state.error ? "Cancel request" : "Clear"}</button>}
     </section>}
 
     <section className="re-start">

@@ -47,3 +47,16 @@ test("an ad from a new reel is one run", async () => {
   assert.deepEqual([sent[0][1].inputs.about, sent[0][1].inputs.samples, sent[0][1].inputs.send], ["3 months free", "3", "false"])
   for (const bad of [{ ...ad, versions: 9 }, { ...ad, photos: ["../x"] }, { ...ad, footage: "a b" }, { ...ad, about: "x".repeat(501) }, { about: "", versions: 1 }, null]) assert.equal(adInputs(bad), null)
 })
+test("cancels only his own running request", async () => {
+  const batch = "recreate-12345678-abcd", usual = globalThis.fetch, stopped = []; let status = "in_progress"
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/runs?")) return new Response(JSON.stringify({ workflow_runs: [{ id: 1, display_title: "recreate other", status }, { id: 7, display_title: `recreate ${batch}`, status }] }))
+    if (String(url).endsWith("/cancel")) { stopped.push(String(url)); return new Response(null, { status: 202 }) }
+    return usual(url, init)
+  }
+  try {
+    assert.equal((await post({ action: "cancel", batch })).status, 202); assert.match(stopped[0], /runs\/7\/cancel$/)
+    status = "completed"; assert.equal((await post({ action: "cancel", batch })).status, 200); assert.equal(stopped.length, 1)
+    assert.equal((await post({ action: "cancel", batch: "recreate-99999999" })).status, 409); assert.equal((await post({ action: "cancel", batch: "x" })).status, 400)
+  } finally { globalThis.fetch = usual }
+})
