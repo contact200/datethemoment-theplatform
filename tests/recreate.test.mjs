@@ -1,7 +1,8 @@
 // node --test tests/recreate.test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import handler, { progressFrom } from "../netlify/functions/recreate.mjs"
+import { ideaHubs } from "../netlify/functions/style-library.mjs"
+import handler, { adInputs, progressFrom } from "../netlify/functions/recreate.mjs"
 
 const step = (name, status, conclusion = null) => ({ name, status, conclusion })
 process.env.SUPABASE_URL = "https://x.supabase.co"; process.env.SUPABASE_ANON_KEY = "k"; process.env.GH_WORKFLOW_DISPATCH_TOKEN = "t"
@@ -22,13 +23,27 @@ test("progress follows the workflow steps", () => {
 })
 test("starts a rebuild", async () => {
   const r = await post({ action: "create", reference: "https://www.instagram.com/p/abc/?img_index=1", name: "California", notes: "" })
-  assert.equal(r.status, 202); assert.match(sent[0][0], /reverse-engineer\.yml/); assert.equal(sent[0][1].inputs.batch_id, (await r.json()).batch)
+  assert.equal(sent[0][1].inputs.follow, "look"); assert.equal(r.status, 202); assert.match(sent[0][0], /reverse-engineer\.yml/); assert.equal(sent[0][1].inputs.batch_id, (await r.json()).batch)
 })
 test("refuses bad requests", async () => {
-  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
+  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }, { action: "edit", id: "a", modes: { 0: "maybe" } }, { action: "edit", id: "a", voice: "../b" }, { action: "edit", id: "a", sound: "loud" }, { action: "create", reference: "https://a.b/c", name: "a", follow: "x" }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
   assert.equal((await post({ action: "edit", id: "a", name: "b" }, "")).status, 401)
 })
 test("renames and saves", async () => {
   assert.equal((await post({ action: "edit", id: "california", name: " West Coast ", status: "saved" })).status, 202)
   assert.deepEqual(JSON.parse(sent[0][1].inputs.change), { name: "West Coast", status: "saved" })
+})
+test("turns changing words on and off", async () => {
+  assert.equal((await post({ action: "edit", id: "california", modes: { 0: "new", 1: "keep" }, voice: "travel" })).status, 202)
+  assert.deepEqual(JSON.parse(sent[0][1].inputs.change), { modes: { 0: "new", 1: "keep" }, voice: "travel" })
+})
+test("one idea hub per voice with saved references", () => {
+  const s = (voice, status) => ({ recreated: true, status, voice, idea: "x", changes: true })
+  assert.deepEqual(ideaHubs([s("business", "saved"), s("business", "saved"), s("travel", "draft"), { id: "old" }]).map((x) => [x.id, /2 saved references/.test(x.description)]), [["idea_hub_business", true]])
+})
+test("an ad from a new reel is one run", async () => {
+  const photo = "photo-reels/12345678-1234-1234-1234-123456789012.jpg", ad = { about: "3 months free", footage: "abc", photos: [photo], versions: 3 }
+  assert.equal((await post({ action: "create", reference: "https://www.instagram.com/reel/abc/", name: "Ad", ad })).status, 202)
+  assert.deepEqual([sent[0][1].inputs.about, sent[0][1].inputs.samples, sent[0][1].inputs.send], ["3 months free", "3", "false"])
+  for (const bad of [{ ...ad, versions: 9 }, { ...ad, photos: ["../x"] }, { ...ad, footage: "a b" }, { ...ad, about: "x".repeat(501) }, { about: "", versions: 1 }, null]) assert.equal(adInputs(bad), null)
 })
