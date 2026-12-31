@@ -32,7 +32,9 @@ export async function requestDriveAccessToken(hint?: string): Promise<string> {
     client.requestAccessToken({ prompt: "" });
   });
 }
-export async function openDrivePicker(maxVideos = 200, photos = false): Promise<DriveFootageItem[] | null> {
+// Most files one pick can hold. Automations can add more picks on top.
+export const MAX_PICK = 1000;
+export async function openDrivePicker(maxVideos = MAX_PICK, photos = false): Promise<DriveFootageItem[] | null> {
   if (!CLIENT_ID || !API_KEY) throw new Error("Google Drive picker is not configured.");
   await loadScript("https://apis.google.com/js/api.js");
   const token = await requestDriveAccessToken();

@@ -4,8 +4,8 @@
 // never sent to the browser. Callers must present a Supabase
 // session access token; payloads are allowlisted per style.
 
-const MAX_BODY_BYTES = 256 * 1024;
-const MAX_DRIVE_ITEMS = 400;
+const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_DRIVE_ITEMS = 1000;
 const MAX_URLS_PER_KIND = 20;
 const RATE_LIMIT = 10;
 const RATE_WINDOW_MS = 60 * 1000;
@@ -32,7 +32,7 @@ function isPipeUrlList(v) {
 }
 function isEmptyUrlField(v) { return v === '' || (Array.isArray(v) && v.length === 0); }
 function isDriveItemsB64(v) {
-  if (typeof v !== 'string' || !v || v.length > 200000 || !/^[A-Za-z0-9+/_=-]+$/.test(v)) return false;
+  if (typeof v !== 'string' || !v || v.length > 700000 || !/^[A-Za-z0-9+/_=-]+$/.test(v)) return false;
   let items;
   try { items = JSON.parse(Buffer.from(v, 'base64url').toString('utf8')); } catch { return false; }
   if (!Array.isArray(items) || items.length > MAX_DRIVE_ITEMS) return false;
@@ -47,9 +47,16 @@ function isDriveItemsB64(v) {
     if (item.kind === 'video' && !item.mime_type.startsWith('video/')) return false;
     if (item.size_bytes !== null && (!Number.isSafeInteger(item.size_bytes) || item.size_bytes < 0 || item.size_bytes > 20000000000)) return false;
     perKind[item.kind] += 1;
-    if (perKind[item.kind] > 200) return false;
+    if (perKind[item.kind] > MAX_DRIVE_ITEMS) return false;
   }
   return true;
+}
+// GitHub takes about 65,000 characters per run. A big pick is sent as ids only
+// (photos keep their type, which the engine needs); the rest is looked up there.
+export function fitForGitHub(b64) {
+  if (b64.length <= 40000) return b64;
+  const items = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
+  return Buffer.from(JSON.stringify(items.map((i) => i.kind === 'photo' ? { id: i.id, mime_type: i.mime_type } : i.id))).toString('base64url');
 }
 function isShortText(v, max) { return typeof v === 'string' && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v); }
 function validatePayload(p) {
@@ -105,7 +112,7 @@ export default async (req) => {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json(400, { ok: false, error: 'invalid_payload' }); }
   if (!validatePayload(payload)) return json(400, { ok: false, error: 'invalid_payload' });
-  if (payload.style === 'numbered_archive') {     /* Make body 422s on numbered-archive inputs and drops variations (motion PR #317). */     const ghToken = process.env.GH_WORKFLOW_DISPATCH_TOKEN;     if (!ghToken) return json(503, { ok: false, error: 'dispatch_not_configured' });     let gh;     try {       gh = await fetch('https://api.github.com/repos/contact200/datethemoment-motion/actions/workflows/numbered-archive.yml/dispatches', {         method: 'POST',         headers: { Authorization: `Bearer ${ghToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },         body: JSON.stringify({ ref: 'main', inputs: { batch_id: payload.batch_id, drive_items_b64: payload.drive_items_b64, style_name: payload.style_name, notes: payload.notes || '', variations: String(payload.variations), diagnostic: String(Boolean(payload.diagnostic)) } }),       });     } catch { return json(502, { ok: false, error: 'dispatch_failed' }); }     if (!gh.ok) return json(502, { ok: false, error: 'dispatch_failed' });     return json(202, { ok: true });   }   const webhookUrl = process.env.MAKE_RENDER_WEBHOOK_URL;
+  if (payload.style === 'numbered_archive') {     /* Make body 422s on numbered-archive inputs and drops variations (motion PR #317). */     const ghToken = process.env.GH_WORKFLOW_DISPATCH_TOKEN;     if (!ghToken) return json(503, { ok: false, error: 'dispatch_not_configured' });     let gh;     try {       gh = await fetch('https://api.github.com/repos/contact200/datethemoment-motion/actions/workflows/numbered-archive.yml/dispatches', {         method: 'POST',         headers: { Authorization: `Bearer ${ghToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },         body: JSON.stringify({ ref: 'main', inputs: { batch_id: payload.batch_id, drive_items_b64: fitForGitHub(payload.drive_items_b64), style_name: payload.style_name, notes: payload.notes || '', variations: String(payload.variations), diagnostic: String(Boolean(payload.diagnostic)) } }),       });     } catch { return json(502, { ok: false, error: 'dispatch_failed' }); }     if (!gh.ok) return json(502, { ok: false, error: 'dispatch_failed' });     return json(202, { ok: true });   }   const webhookUrl = process.env.MAKE_RENDER_WEBHOOK_URL;
   const apiKey = process.env.MAKE_RENDER_WEBHOOK_API_KEY;
   if (!webhookUrl || !apiKey || !webhookUrl.startsWith('https://')) return json(503, { ok: false, error: 'dispatch_not_configured' });
   let upstream;

@@ -60,3 +60,12 @@ test("cancels only his own running request", async () => {
     assert.equal((await post({ action: "cancel", batch: "recreate-99999999" })).status, 409); assert.equal((await post({ action: "cancel", batch: "x" })).status, 400)
   } finally { globalThis.fetch = usual }
 })
+
+test("1000 clips fit in one GitHub run", async () => {
+  const { fitForGitHub } = await import("../netlify/functions/engine-dispatch.mjs")
+  const items = Array.from({ length: 1000 }, (_, i) => ({ id: "1AbCdEfGhIjKlMnOpQrStUvWxYz01" + String(i).padStart(4, "0"), name: `DSC_${i} long file name from the match.MOV`, mime_type: "video/quicktime", kind: "video", size_bytes: 123456789 }))
+  const enc = (x) => Buffer.from(JSON.stringify(x)).toString("base64url")
+  const out = fitForGitHub(enc(items))
+  assert.ok(out.length < 60000, String(out.length)); assert.equal(JSON.parse(Buffer.from(out, "base64url")).length, 1000)
+  assert.equal(fitForGitHub(enc(items.slice(0, 50))), enc(items.slice(0, 50)))
+})
