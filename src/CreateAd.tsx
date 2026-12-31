@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
-import { openDrivePicker } from "./lib/drivePicker"
+import { MAX_PICK, openDrivePicker } from "./lib/drivePicker"
 import { ensureIndexed, failedNotice } from "./lib/autoIndex"
 import { call, madeFiles, PREVIEWS, uploadPhotos, uploadReference } from "./lib/recreate"
 import "./automations.css"
@@ -132,7 +132,7 @@ export default function CreateAd() {
 
       <div className="re-field"><span>Your footage</span>
         <div className="auto-actions">
-          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void (async () => { try { const got = await openDrivePicker(200, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") } })()}>Choose from Drive</button>
+          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void (async () => { try { const got = await openDrivePicker(MAX_PICK, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") } })()}>Choose from Drive</button>
           <button type="button" className="btn is-quiet" disabled={busy} onClick={() => photoInput.current?.click()}>Upload photos</button>
           <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { setPhotos(Array.from(e.target.files ?? [])); e.currentTarget.value = "" }} />
           <select aria-label="How many versions" value={versions} disabled={busy} onChange={(e) => setVersions(Number(e.target.value))}><option value={1}>1 version</option><option value={3}>3 versions</option><option value={5}>5 versions</option></select>

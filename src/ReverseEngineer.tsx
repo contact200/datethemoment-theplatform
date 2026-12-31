@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
-import { openDrivePicker } from "./lib/drivePicker"
+import { MAX_PICK, openDrivePicker } from "./lib/drivePicker"
 import { ensureIndexed, failedNotice } from "./lib/autoIndex"
 import { call, madeFiles as files, PREVIEWS, uploadPhotos, uploadReference } from "./lib/recreate"
 import HoverVideo from "./HoverVideo"
@@ -225,7 +225,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
   const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}), ...(modes.join() !== t.modes.join() ? { modes: Object.fromEntries(modes.map((m, i) => [String(i), m])) } : {}), ...(voice !== t.voice ? { voice } : {}), ...(sound !== t.sound ? { sound } : {}) })
 
   async function choose() {
-    try { const got = await openDrivePicker(200, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
+    try { const got = await openDrivePicker(MAX_PICK, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
   }
   async function make() {
     setBusy("make"); setFailed(false); setVersion(null)

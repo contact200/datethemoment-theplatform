@@ -11,7 +11,7 @@ create index if not exists reel_automations_user_due on public.reel_automations 
 -- together, the next ones go out on the following ticks. Same output as before.
 create or replace function public.automation_due(p_id uuid) returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
-declare v_owner uuid; a reel_automations%rowtype; org uuid; em text;
+declare v_owner uuid; a reel_automations%rowtype; org uuid; em text; few jsonb;
 begin
   select user_id into v_owner from reel_automations where id = p_id;
   if v_owner is null then return jsonb_build_object('fire', false); end if;
@@ -29,8 +29,11 @@ begin
   update reel_automations set next_run_at = now() + make_interval(mins => a.cadence_minutes), last_run_at = now() where id = a.id;
   select organization_id into org from organization_members where user_id = a.user_id order by created_at limit 1;
   select email into em from auth.users where id = a.user_id;
+  -- The engine reads the whole pool from the row. Only a few travel through
+  -- Make and GitHub, so a pool of any size fits.
+  select jsonb_agg(x) into few from (select x from jsonb_array_elements(a.footage) x limit 20) q;
   return jsonb_build_object('fire', true, 'template', a.template, 'automation_id', a.id, 'cadence_minutes', a.cadence_minutes,
     'user_id', a.user_id, 'org_id', org, 'requested_by', coalesce(em, ''),
-    'drive_items_b64', replace(replace(replace(replace(encode(convert_to(a.footage::text, 'UTF8'), 'base64'), chr(10), ''), '+', '-'), '/', '_'), '=', ''));
+    'drive_items_b64', replace(replace(replace(replace(encode(convert_to(few::text, 'UTF8'), 'base64'), chr(10), ''), '+', '-'), '/', '_'), '=', ''));
 end $function$;
 grant execute on function public.automation_due(uuid) to anon, authenticated, service_role;

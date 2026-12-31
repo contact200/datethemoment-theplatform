@@ -104,7 +104,7 @@ export default function Automations() {
       if (!ok.size) throw new Error(failedNotice(ensured.failed) || "None of these clips could be read.");
       const list = splitStyles(a.template), last = runs.find((r) => r.automation_id === a.id && list.includes(r.template))?.template;
       const style = list.length > 1 && last ? list[(list.indexOf(last) + 1) % list.length] : (list[0] || "auto");
-      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: style, mode: "plan", photo_urls: [], video_urls: [], batch_id: "autorun-" + a.id + "-" + Date.now(), automation_id: a.id, cadence_minutes: minutesOf(a), source: "manual", drive_items_b64: encodeDriveItemsB64(a.footage.filter((f) => ok.has(f.id))), auto_render: true, variations: 1 });
+      const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: style, mode: "plan", photo_urls: [], video_urls: [], batch_id: "autorun-" + a.id + "-" + Date.now(), automation_id: a.id, cadence_minutes: minutesOf(a), source: "manual", drive_items_b64: encodeDriveItemsB64(a.footage.filter((f) => ok.has(f.id)).slice(0, 20)) /* the engine reads the whole pool from this automation; this only has to be valid */, auto_render: true, variations: 1 });
       if (!res.ok) throw new Error("Run failed (" + res.status + ")" + (res.error ? ": " + res.error : "") + ". Nothing was rendered.");
       say(a.id, (ensured.failed.length ? failedNotice(ensured.failed) + " " : "") + "Sent. It shows as rendering in about a minute.");
       setTimeout(loadRuns, 15000); setTimeout(loadRuns, 60000);
@@ -328,7 +328,7 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
 
   async function choose(add: boolean) {
     try {
-      const got = await openDrivePicker(200);
+      const got = await openDrivePicker();
       if (got?.length) setFootage(add ? [...footage, ...got.filter((f) => !footage.some((x) => x.id === f.id))] : got);
     } catch (e) { setMessage(e instanceof Error ? e.message : "Google Drive did not open."); }
   }

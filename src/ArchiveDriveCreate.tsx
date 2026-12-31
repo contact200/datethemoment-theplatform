@@ -11,7 +11,7 @@ export async function fetchRunState(since: number): Promise<string> { try { cons
 
 import { openDrivePicker } from "./lib/drivePicker";
 import { supabase } from "./lib/supabase";
-import { ensureIndexed, failedNotice } from "./lib/autoIndex";
+import { ensureIndexed, failedNotice, indexedSet } from "./lib/autoIndex";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain";
@@ -179,12 +179,11 @@ export default function ArchiveDriveCreate() {
 
   async function choose() {
     try {
-      const picked = await openDrivePicker(200);
+      const picked = await openDrivePicker();
       if (!picked) return;
       if (!picked.length) { setState({ status: "No MP4 or MOV files were chosen." }); return; }
-      let unindexed: string[] = [];
-      const { data, error } = await supabase!.from("archive_sections").select("drive_file_id").in("drive_file_id", picked.map((f) => f.id));
-      if (!error && data) { const indexed = new Set(data.map((r: { drive_file_id: string }) => r.drive_file_id)); unindexed = picked.filter((f) => !indexed.has(f.id)).map((f) => f.name); }
+      const indexed = await indexedSet(picked.map((f) => f.id));
+      const unindexed = picked.filter((f) => !indexed.has(f.id)).map((f) => f.name);
       setState({ files: picked, unindexed, status: picked.length + " files" });
     } catch (e) { setState({ status: e instanceof Error ? e.message : "Google Drive picker failed." }); }
   }
