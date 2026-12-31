@@ -90,6 +90,7 @@ export default async (req) => {
         change.modes = p.modes
       }
       if (p.voice !== undefined) { if (!/^[a-z0-9_-]{1,60}$/.test(p.voice)) return json(400, { error: "Unknown change" }); change.voice = p.voice }
+      if (p.sound !== undefined) { if (!["music", "effects", "clips"].includes(p.sound)) return json(400, { error: "Unknown change" }); change.sound = p.sound }
       if (!STYLE_ID.test(p.id || "") || !Object.keys(change).length) return json(400, { error: "Unknown change" })
       const r = await dispatch("style-edit.yml", { style_id: p.id, change: JSON.stringify(change), batch_id: "" })
       return r.ok ? json(202, { ok: true }) : json(502, { error: "GitHub did not take the change." })

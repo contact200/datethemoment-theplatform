@@ -1,6 +1,7 @@
 // node --test tests/recreate.test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
+import { ideaHubs } from "../netlify/functions/style-library.mjs"
 import handler, { progressFrom } from "../netlify/functions/recreate.mjs"
 
 const step = (name, status, conclusion = null) => ({ name, status, conclusion })
@@ -25,7 +26,7 @@ test("starts a rebuild", async () => {
   assert.equal(sent[0][1].inputs.follow, "look"); assert.equal(r.status, 202); assert.match(sent[0][0], /reverse-engineer\.yml/); assert.equal(sent[0][1].inputs.batch_id, (await r.json()).batch)
 })
 test("refuses bad requests", async () => {
-  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }, { action: "edit", id: "a", modes: { 0: "maybe" } }, { action: "edit", id: "a", voice: "../b" }, { action: "create", reference: "https://a.b/c", name: "a", follow: "x" }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
+  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }, { action: "edit", id: "a", modes: { 0: "maybe" } }, { action: "edit", id: "a", voice: "../b" }, { action: "edit", id: "a", sound: "loud" }, { action: "create", reference: "https://a.b/c", name: "a", follow: "x" }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
   assert.equal((await post({ action: "edit", id: "a", name: "b" }, "")).status, 401)
 })
 test("renames and saves", async () => {
@@ -35,4 +36,8 @@ test("renames and saves", async () => {
 test("turns changing words on and off", async () => {
   assert.equal((await post({ action: "edit", id: "california", modes: { 0: "new", 1: "keep" }, voice: "travel" })).status, 202)
   assert.deepEqual(JSON.parse(sent[0][1].inputs.change), { modes: { 0: "new", 1: "keep" }, voice: "travel" })
+})
+test("one idea hub per voice with saved references", () => {
+  const s = (voice, status) => ({ recreated: true, status, voice, idea: "x", changes: true })
+  assert.deepEqual(ideaHubs([s("business", "saved"), s("business", "saved"), s("travel", "draft"), { id: "old" }]).map((x) => [x.id, /2 saved references/.test(x.description)]), [["idea_hub_business", true]])
 })

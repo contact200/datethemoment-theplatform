@@ -12,8 +12,9 @@ import "./recreate.css"
 // to the original, changes the words, saves it under his own name, and fills it
 // with his clips or photos. Saved templates also appear in Reel Generator and
 // Automations.
-type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; modes: Mode[]; parts: string[]; voice: string; idea: string; cannot_match: string[] }
+type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; modes: Mode[]; parts: string[]; voice: string; idea: string; sound: Sound; changes: boolean; cannot_match: string[] }
 type Mode = "new" | "keep"
+type Sound = "music" | "effects" | "clips"
 type Follow = "look" | "graphics" | "all"
 type Progress = { state: "running" | "done" | "failed"; step: number; steps: number; label: string; saved?: boolean; sample_failed?: boolean; error?: string; upload?: boolean }
 type Job = { batch: string; name: string; url: string; notes?: string; follow?: Follow }
@@ -25,6 +26,7 @@ const FOLLOW: Record<Follow, [string, string]> = {
   graphics: ["The look and the graphics", "Graphics stay as close to the original as possible. Words are new in every video."],
   all: ["Everything, words too", "The original words stay on screen in every video."],
 }
+const SOUNDS: Record<Sound, string> = { music: "Music and effects", effects: "Effects only, I'll add a song in Instagram", clips: "My clips' own sound" }
 const VOICES: Record<string, string> = { business: "My business", personal: "Me", travel: "My travel" }
 const JOB_KEY = "dtm-recreate-job"
 const remember = (job: Job | null) => { try { if (job) localStorage.setItem(JOB_KEY, JSON.stringify(job)); else localStorage.removeItem(JOB_KEY) } catch { /* private window */ } }
@@ -184,6 +186,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
   const [texts, setTexts] = useState(t.texts.map((x) => x.join("\n")))
   const [modes, setModes] = useState<Mode[]>(t.modes)
   const [voice, setVoice] = useState(t.voice)
+  const [sound, setSound] = useState<Sound>(t.sound)
   const [about, setAbout] = useState("")
   const [drive, setDrive] = useState<DriveFootageItem[]>([])
   const [photos, setPhotos] = useState<File[]>([])
@@ -216,15 +219,15 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
     return () => clearInterval(timer)
   }, [waiting, since])
 
-  async function edit(patch: { name?: string; status?: Template["status"]; texts?: Record<string, string[]>; modes?: Record<string, Mode>; voice?: string }, say: string) {
+  async function edit(patch: { name?: string; status?: Template["status"]; texts?: Record<string, string[]>; modes?: Record<string, Mode>; voice?: string; sound?: Sound }, say: string) {
     setBusy("save"); setNote("")
     try {
       await call("recreate", { action: "edit", id: t.id, ...patch })
-      onChange({ ...(patch.name ? { name: patch.name } : {}), ...(patch.status ? { status: patch.status } : {}), ...(patch.modes ? { modes } : {}), ...(patch.voice ? { voice: patch.voice } : {}), ...(patch.texts ? { texts: t.texts.map((x, i) => patch.texts![i] ?? x) } : {}) })
+      onChange({ ...(patch.name ? { name: patch.name } : {}), ...(patch.status ? { status: patch.status } : {}), ...(patch.modes ? { modes } : {}), ...(patch.voice ? { voice: patch.voice } : {}), ...(patch.sound ? { sound: patch.sound } : {}), ...(patch.texts ? { texts: t.texts.map((x, i) => patch.texts![i] ?? x) } : {}) })
       setNote(say)
     } catch (e) { setNote(e instanceof Error ? e.message : "Could not save. Try again.") } finally { setBusy("") }
   }
-  const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}), ...(modes.join() !== t.modes.join() ? { modes: Object.fromEntries(modes.map((m, i) => [String(i), m])) } : {}), ...(voice !== t.voice ? { voice } : {}) })
+  const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}), ...(modes.join() !== t.modes.join() ? { modes: Object.fromEntries(modes.map((m, i) => [String(i), m])) } : {}), ...(voice !== t.voice ? { voice } : {}), ...(sound !== t.sound ? { sound } : {}) })
 
   async function choose() {
     try { const got = await openDrivePicker(200, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
@@ -273,6 +276,9 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
       {texts.map((x, i) => <div key={i} className="re-word"><label className="re-field">{t.parts[i] || (t.texts.length > 1 ? `Text ${i + 1}` : "Text")}
         <textarea rows={Math.max(1, x.split("\n").length)} value={x} onChange={(e) => setTexts((all) => all.map((v, k) => k === i ? e.target.value : v))} /></label>
         <label className="re-check"><input type="checkbox" checked={modes[i] === "new"} onChange={(e) => setModes((all) => all.map((m, k) => k === i ? (e.target.checked ? "new" : "keep") : m))} /> New words in every video</label></div>)}</div>}
+    <div className="re-words"><h3>Sound</h3>
+      <label className="re-field">Every video gets<select value={sound} onChange={(e) => setSound(e.target.value as Sound)}>{(Object.keys(SOUNDS) as Sound[]).map((k) => <option key={k} value={k}>{SOUNDS[k]}</option>)}</select></label>
+      {t.changes && <p className="re-help">Each video from this template also gets its own look. Looks and words are never used twice.</p>}</div>
     <div className="auto-actions">
       {t.status === "draft"
         ? <button type="button" className="btn re-go" disabled={!!busy || !name.trim()} onClick={() => void edit({ ...changes(), status: "saved" }, "Saved. In about a minute it also shows in Reel Generator and Automations.")}>Save as template</button>

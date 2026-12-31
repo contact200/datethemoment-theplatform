@@ -26,7 +26,14 @@ async function verifySupabaseUser(req) {
 function template(s) {
   const r = s.recreation
   if (!r) return {}
-  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), modes: (r.texts || []).map((_, i) => r.copy?.roles?.[i]?.mode === "new" ? "new" : "keep"), parts: (r.texts || []).map((t) => t.scene === undefined ? "" : `Screen ${t.scene + 1}, ${{ label: "small text", title: "main words", line: "supporting line" }[t.part] || "text"}`), voice: r.copy?.voice || "business", idea: r.copy?.idea || "", cannot_match: s.about?.cannot_match || [] }
+  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), modes: (r.texts || []).map((_, i) => r.copy?.roles?.[i]?.mode === "new" ? "new" : "keep"), parts: (r.texts || []).map((t) => t.scene === undefined ? "" : `Screen ${t.scene + 1}, ${{ label: "small text", title: "main words", line: "supporting line" }[t.part] || "text"}`), voice: r.copy?.voice || "business", idea: r.copy?.idea || "", sound: s.sound || "music", changes: !!r.copy && (s.follow || "look") === "look", cannot_match: s.about?.cannot_match || [] }
+}
+// One Idea Hub per voice: it takes turns through his saved references.
+export function ideaHubs(styles) {
+  return Object.entries({ business: "my business", personal: "me", travel: "my travel" }).flatMap(([voice, who]) => {
+    const n = styles.filter((s) => s.recreated && s.status === "saved" && s.voice === voice && s.changes !== undefined && s.idea).length
+    return n ? [{ id: `idea_hub_${voice}`, name: `Idea Hub: ${who}`, description: `Takes turns through your ${n} saved reference${n === 1 ? "" : "s"}. Every video gets its own look, words and music.`, source: "hub" }] : []
+  })
 }
 const titleCase = (id) => id.split(/[_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
 export default async (req) => {
@@ -51,7 +58,7 @@ export default async (req) => {
     styles.sort((a, b) => a.name.localeCompare(b.name))
     // Drafts and hidden templates stay off the pickers until he saves them.
     const everything = new URL(req.url).searchParams.has("all")
-    return json(200, { styles: everything ? styles : styles.filter((s) => !s.status || s.status === "saved"), degraded: false })
+    return json(200, { styles: everything ? styles : [...ideaHubs(styles), ...styles.filter((s) => !s.status || s.status === "saved")], degraded: false })
   } catch (err) {
     return json(200, { styles: FALLBACK.map((s) => ({ ...s, description: "", source: "reverse-engineered" })), degraded: true, detail: String((err && err.message) || err) })
   }
