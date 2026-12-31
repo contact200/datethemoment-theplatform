@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { supabase } from "./lib/supabase"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { openDrivePicker } from "./lib/drivePicker"
 import { ensureIndexed, failedNotice } from "./lib/autoIndex"
+import { call, madeFiles as files, PREVIEWS, uploadPhotos, uploadReference } from "./lib/recreate"
 import HoverVideo from "./HoverVideo"
 import "./automations.css"
 import "./recreate.css"
@@ -20,7 +20,6 @@ type Progress = { state: "running" | "done" | "failed"; step: number; steps: num
 type Job = { batch: string; name: string; url: string; notes?: string; follow?: Follow }
 type Version = { batch: string; slugs: string[]; since: number; finished?: boolean }
 
-const PREVIEWS = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/"
 const FOLLOW: Record<Follow, [string, string]> = {
   look: ["Just the look", "Same colors, pace and movement. Graphics and words are made for you, and change in every video."],
   graphics: ["The look and the graphics", "Graphics stay as close to the original as possible. Words are new in every video."],
@@ -32,17 +31,6 @@ const JOB_KEY = "dtm-recreate-job"
 const remember = (job: Job | null) => { try { if (job) localStorage.setItem(JOB_KEY, JSON.stringify(job)); else localStorage.removeItem(JOB_KEY) } catch { /* private window */ } }
 const recall = (): Job | null => { try { return JSON.parse(localStorage.getItem(JOB_KEY) || "null") } catch { return null } }
 
-async function call(path: string, body?: unknown) {
-  const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
-  const r = await fetch("/.netlify/functions/" + path, { method: body ? "POST" : "GET", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token ?? "") }, body: body ? JSON.stringify(body) : undefined })
-  const d = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(d.error || "Something went wrong. Try again.")
-  return d
-}
-async function files(batch: string): Promise<string[]> {
-  const { data } = await supabase!.storage.from("dtm-socialmedia-video-public").list("archive-previews/" + batch, { limit: 20 })
-  return (data ?? []).filter((f) => f.name.endsWith(".mp4")).map((f) => f.name.slice(0, -4))
-}
 function embed(url: string) {
   const ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)/)
   if (ig) return `https://www.instagram.com/${ig[1] === "p" ? "p" : "reel"}/${ig[2]}/embed/`
@@ -108,11 +96,7 @@ export default function ReverseEngineer() {
     try {
       let ref = link
       if (file) {
-        const { data } = await supabase!.auth.getUser()
-        const path = `${data.user!.id}/reference/${crypto.randomUUID()}.${(file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "")}`
-        const { error } = await supabase!.storage.from("dtm-uploads").upload(path, file, { contentType: file.type || "video/mp4", upsert: false })
-        if (error) throw error
-        ref = "upload:" + path
+        ref = await uploadReference(file)
       }
       const title = name.trim() || "New template"
       const d = await call("recreate", { action: "create", reference: ref, name: title, notes: notes.trim(), follow })
@@ -244,14 +228,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
         if (r.failed.length) warning = failedNotice(r.failed)
         if (!items.length && !photos.length) throw new Error(warning || "None of those clips could be read.")
       }
-      const paths: string[] = []
-      for (const p of photos.slice(0, 60)) {
-        setNote(`Uploading photo ${paths.length + 1} of ${Math.min(photos.length, 60)}…`)
-        const path = `photo-reels/${crypto.randomUUID()}.${(p.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")}`
-        const { error } = await supabase!.storage.from("dtm-uploads").upload(path, p, { contentType: p.type || "image/jpeg", upsert: false })
-        if (error) throw error
-        paths.push(path)
-      }
+      const paths = await uploadPhotos(photos, setNote)
       const batch = `archive-${crypto.randomUUID()}`, now = Date.now()
       // Only words he changed are fixed. The rest are written new for each version.
       const words = Object.fromEntries(lines.flatMap((l, i) => l.length && l.join("\n") !== t.texts[i].join("\n") ? [[String(i), l]] : []))

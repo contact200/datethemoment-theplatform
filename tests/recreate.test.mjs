@@ -2,7 +2,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { ideaHubs } from "../netlify/functions/style-library.mjs"
-import handler, { progressFrom } from "../netlify/functions/recreate.mjs"
+import handler, { adInputs, progressFrom } from "../netlify/functions/recreate.mjs"
 
 const step = (name, status, conclusion = null) => ({ name, status, conclusion })
 process.env.SUPABASE_URL = "https://x.supabase.co"; process.env.SUPABASE_ANON_KEY = "k"; process.env.GH_WORKFLOW_DISPATCH_TOKEN = "t"
@@ -40,4 +40,10 @@ test("turns changing words on and off", async () => {
 test("one idea hub per voice with saved references", () => {
   const s = (voice, status) => ({ recreated: true, status, voice, idea: "x", changes: true })
   assert.deepEqual(ideaHubs([s("business", "saved"), s("business", "saved"), s("travel", "draft"), { id: "old" }]).map((x) => [x.id, /2 saved references/.test(x.description)]), [["idea_hub_business", true]])
+})
+test("an ad from a new reel is one run", async () => {
+  const photo = "photo-reels/12345678-1234-1234-1234-123456789012.jpg", ad = { about: "3 months free", footage: "abc", photos: [photo], versions: 3 }
+  assert.equal((await post({ action: "create", reference: "https://www.instagram.com/reel/abc/", name: "Ad", ad })).status, 202)
+  assert.deepEqual([sent[0][1].inputs.about, sent[0][1].inputs.samples, sent[0][1].inputs.send], ["3 months free", "3", "false"])
+  for (const bad of [{ ...ad, versions: 9 }, { ...ad, photos: ["../x"] }, { ...ad, footage: "a b" }, { ...ad, about: "x".repeat(501) }, { about: "", versions: 1 }, null]) assert.equal(adInputs(bad), null)
 })

@@ -8,6 +8,16 @@ const BATCH = /^recreate-[a-z0-9-]{8,60}$/
 const STYLE_ID = /^[a-z0-9_-]{1,80}$/
 const UPLOAD = /^upload:[A-Za-z0-9/_.-]{5,300}$/
 const text = (v, max) => typeof v === "string" && v.length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)
+const PHOTO = /^photo-reels\/[a-z0-9-]{36}\.[a-z0-9]{1,5}$/
+// An ad made straight from the new style: his idea and footage, or null when it is not valid.
+export function adInputs(ad) {
+  if (!ad || typeof ad !== "object" || !text(ad.about ?? "", 500) || /[\n\t]/.test(ad.about ?? "")) return null
+  const footage = ad.footage || "", photos = ad.photos || []
+  if (typeof footage !== "string" || footage.length > 55000 || !/^[A-Za-z0-9+/_=-]*$/.test(footage)) return null
+  if (!Array.isArray(photos) || photos.length > 60 || !photos.every((x) => typeof x === "string" && PHOTO.test(x))) return null
+  if ((!footage && !photos.length) || ![1, 3, 5].includes(ad.versions)) return null
+  return { about: ad.about || "", footage, photos: JSON.stringify(photos), samples: String(ad.versions), send: String(ad.send === true) }
+}
 const isLink = (v) => { try { return v.length <= 1000 && new URL(v).protocol === "https:" } catch { return false } }
 
 // Step names in reverse-engineer.yml -> what the page shows.
@@ -72,8 +82,10 @@ export default async (req) => {
     if (p?.action === "create") {
       const ref = String(p.reference || "").trim()
       if (!(isLink(ref) || (UPLOAD.test(ref) && !ref.includes(".."))) || !text(p.name, 80) || !p.name.trim() || !text(p.notes || "", 1000) || !["look", "graphics", "all"].includes(p.follow || "look")) return json(400, { error: "Check the link and the name." })
+      const ad = p.ad === undefined ? {} : adInputs(p.ad)
+      if (!ad) return json(400, { error: "Check your idea and footage. Very long lists of clips do not fit, so try fewer." })
       const batch = `recreate-${crypto.randomUUID()}`
-      const r = await dispatch("reverse-engineer.yml", { reference_url: ref, style_name: p.name.trim(), notes: p.notes || "", batch_id: batch, sample: "true", follow: p.follow || "look" })
+      const r = await dispatch("reverse-engineer.yml", { reference_url: ref, style_name: p.name.trim(), notes: p.notes || "", batch_id: batch, sample: "true", follow: p.follow || "look", ...ad })
       return r.ok ? json(202, { batch }) : json(502, { error: "GitHub did not start the rebuild." })
     }
     if (p?.action === "edit") {

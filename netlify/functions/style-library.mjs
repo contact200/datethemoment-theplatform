@@ -58,7 +58,7 @@ export default async (req) => {
     styles.sort((a, b) => a.name.localeCompare(b.name))
     // Drafts and hidden templates stay off the pickers until he saves them.
     const everything = new URL(req.url).searchParams.has("all")
-    return json(200, { styles: everything ? styles : [...ideaHubs(styles), ...styles.filter((s) => !s.status || s.status === "saved")], degraded: false })
+    return json(200, { styles: everything ? [...ideaHubs(styles), ...styles] : [...ideaHubs(styles), ...styles.filter((s) => !s.status || s.status === "saved")], degraded: false })
   } catch (err) {
     return json(200, { styles: FALLBACK.map((s) => ({ ...s, description: "", source: "reverse-engineered" })), degraded: true, detail: String((err && err.message) || err) })
   }
