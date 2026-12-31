@@ -26,7 +26,7 @@ async function verifySupabaseUser(req) {
 function template(s) {
   const r = s.recreation
   if (!r) return {}
-  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), cannot_match: s.about?.cannot_match || [] }
+  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), modes: (r.texts || []).map((_, i) => r.copy?.roles?.[i]?.mode === "new" ? "new" : "keep"), parts: (r.texts || []).map((t) => t.scene === undefined ? "" : `Screen ${t.scene + 1}, ${{ label: "small text", title: "main words", line: "supporting line" }[t.part] || "text"}`), voice: r.copy?.voice || "business", idea: r.copy?.idea || "", cannot_match: s.about?.cannot_match || [] }
 }
 const titleCase = (id) => id.split(/[_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
 export default async (req) => {

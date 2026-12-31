@@ -12,12 +12,20 @@ import "./recreate.css"
 // to the original, changes the words, saves it under his own name, and fills it
 // with his clips or photos. Saved templates also appear in Reel Generator and
 // Automations.
-type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; cannot_match: string[] }
+type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; modes: Mode[]; parts: string[]; voice: string; idea: string; cannot_match: string[] }
+type Mode = "new" | "keep"
+type Follow = "look" | "graphics" | "all"
 type Progress = { state: "running" | "done" | "failed"; step: number; steps: number; label: string; saved?: boolean; sample_failed?: boolean; error?: string; upload?: boolean }
-type Job = { batch: string; name: string; url: string; notes?: string }
+type Job = { batch: string; name: string; url: string; notes?: string; follow?: Follow }
 type Version = { batch: string; slugs: string[]; since: number; finished?: boolean }
 
 const PREVIEWS = import.meta.env.VITE_SUPABASE_URL + "/storage/v1/object/public/dtm-socialmedia-video-public/archive-previews/"
+const FOLLOW: Record<Follow, [string, string]> = {
+  look: ["Just the look", "Same colors, pace and movement. Graphics and words are made for you, and change in every video."],
+  graphics: ["The look and the graphics", "Graphics stay as close to the original as possible. Words are new in every video."],
+  all: ["Everything, words too", "The original words stay on screen in every video."],
+}
+const VOICES: Record<string, string> = { business: "My business", personal: "Me", travel: "My travel" }
 const JOB_KEY = "dtm-recreate-job"
 const remember = (job: Job | null) => { try { if (job) localStorage.setItem(JOB_KEY, JSON.stringify(job)); else localStorage.removeItem(JOB_KEY) } catch { /* private window */ } }
 const recall = (): Job | null => { try { return JSON.parse(localStorage.getItem(JOB_KEY) || "null") } catch { return null } }
@@ -45,6 +53,7 @@ export default function ReverseEngineer() {
   const [file, setFile] = useState<File | null>(null)
   const [name, setName] = useState("")
   const [notes, setNotes] = useState("")
+  const [follow, setFollow] = useState<Follow>("look")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [job, setJob] = useState<Job | null>(recall)
@@ -104,14 +113,14 @@ export default function ReverseEngineer() {
         ref = "upload:" + path
       }
       const title = name.trim() || "New template"
-      const d = await call("recreate", { action: "create", reference: ref, name: title, notes: notes.trim() })
-      const next = { batch: d.batch as string, name: title, url: file ? "" : link, notes: notes.trim() }
+      const d = await call("recreate", { action: "create", reference: ref, name: title, notes: notes.trim(), follow })
+      const next = { batch: d.batch as string, name: title, url: file ? "" : link, notes: notes.trim(), follow }
       remember(next); setProgress(null); setJob(next); setReference(""); setFile(null); setName(""); setNotes(""); setMessage("")
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not start. Try again.") } finally { setBusy(false) }
   }
 
   // Back to the form with everything he typed still there.
-  const retry = (withLink: boolean) => { if (!job) return; remember(null); setReference(withLink ? job.url : ""); setName(job.name); setNotes(job.notes ?? ""); setJob(null); setProgress(null) }
+  const retry = (withLink: boolean) => { if (!job) return; remember(null); setReference(withLink ? job.url : ""); setName(job.name); setNotes(job.notes ?? ""); setFollow(job.follow ?? "look"); setJob(null); setProgress(null) }
   const change = (id: string, patch: Partial<Template>) => setTemplates((all) => (all ?? []).map((t) => t.id === id ? { ...t, ...patch } : t).filter((t) => t.status !== "hidden"))
   const drafts = (templates ?? []).filter((t) => t.status === "draft"), saved = (templates ?? []).filter((t) => t.status === "saved")
   const current = (templates ?? []).find((t) => t.id === open)
@@ -130,8 +139,11 @@ export default function ReverseEngineer() {
       </div>
       <div className="re-pair">
         <label className="re-field">Name<input value={name} maxLength={80} disabled={busy} onChange={(e) => setName(e.target.value)} placeholder="California postcard" /></label>
-        <label className="re-field">Your words (optional)<input value={notes} maxLength={1000} disabled={busy} onChange={(e) => setNotes(e.target.value)} placeholder='Make the big word "California"' /></label>
+        <label className="re-field">What it's for (optional)<input value={notes} maxLength={1000} disabled={busy} onChange={(e) => setNotes(e.target.value)} placeholder="For my business, about tryouts" /></label>
       </div>
+      <label className="re-field">What to keep from the original
+        <select value={follow} disabled={busy} onChange={(e) => setFollow(e.target.value as Follow)}>{(Object.keys(FOLLOW) as Follow[]).map((k) => <option key={k} value={k}>{FOLLOW[k][0]}</option>)}</select>
+        <span className="re-help">{FOLLOW[follow][1]}</span></label>
       <button type="button" className="btn re-go" disabled={busy || !!job} onClick={() => void start()}>{busy ? "Starting…" : "Recreate it"}</button>
       {message && <p role="status" className="auto-when">{message}</p>}
     </section>
@@ -170,6 +182,9 @@ function Shelf({ title, list, open, onOpen, empty }: { title: string; list: Temp
 function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<Template>) => void; onClose: () => void }) {
   const [name, setName] = useState(t.name)
   const [texts, setTexts] = useState(t.texts.map((x) => x.join("\n")))
+  const [modes, setModes] = useState<Mode[]>(t.modes)
+  const [voice, setVoice] = useState(t.voice)
+  const [about, setAbout] = useState("")
   const [drive, setDrive] = useState<DriveFootageItem[]>([])
   const [photos, setPhotos] = useState<File[]>([])
   const [cuts, setCuts] = useState(3)
@@ -201,15 +216,15 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
     return () => clearInterval(timer)
   }, [waiting, since])
 
-  async function edit(patch: { name?: string; status?: Template["status"]; texts?: Record<string, string[]> }, say: string) {
+  async function edit(patch: { name?: string; status?: Template["status"]; texts?: Record<string, string[]>; modes?: Record<string, Mode>; voice?: string }, say: string) {
     setBusy("save"); setNote("")
     try {
       await call("recreate", { action: "edit", id: t.id, ...patch })
-      onChange({ ...(patch.name ? { name: patch.name } : {}), ...(patch.status ? { status: patch.status } : {}), ...(patch.texts ? { texts: t.texts.map((x, i) => patch.texts![i] ?? x) } : {}) })
+      onChange({ ...(patch.name ? { name: patch.name } : {}), ...(patch.status ? { status: patch.status } : {}), ...(patch.modes ? { modes } : {}), ...(patch.voice ? { voice: patch.voice } : {}), ...(patch.texts ? { texts: t.texts.map((x, i) => patch.texts![i] ?? x) } : {}) })
       setNote(say)
     } catch (e) { setNote(e instanceof Error ? e.message : "Could not save. Try again.") } finally { setBusy("") }
   }
-  const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}) })
+  const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}), ...(modes.join() !== t.modes.join() ? { modes: Object.fromEntries(modes.map((m, i) => [String(i), m])) } : {}), ...(voice !== t.voice ? { voice } : {}) })
 
   async function choose() {
     try { const got = await openDrivePicker(200, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
@@ -235,8 +250,9 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
         paths.push(path)
       }
       const batch = `archive-${crypto.randomUUID()}`, now = Date.now()
-      const words = Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : []))
-      const r = await dispatchToEngine({ style: "numbered_archive", style_name: t.id, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: items.length ? encodeDriveItemsB64(items) : "", auto_render: true, variations: cuts, diagnostic: !telegram, notes: JSON.stringify({ upload_paths: paths, texts: words }) })
+      // Only words he changed are fixed. The rest are written new for each version.
+      const words = Object.fromEntries(lines.flatMap((l, i) => l.length && l.join("\n") !== t.texts[i].join("\n") ? [[String(i), l]] : []))
+      const r = await dispatchToEngine({ style: "numbered_archive", style_name: t.id, mode: "plan", photo_urls: [], video_urls: [], batch_id: batch, drive_items_b64: items.length ? encodeDriveItemsB64(items) : "", auto_render: true, variations: cuts, diagnostic: !telegram, notes: JSON.stringify({ upload_paths: paths, texts: words, ...(about.trim() ? { about: about.trim() } : {}) }) })
       if (!r.ok) throw new Error("GitHub did not start. Nothing was made.")
       setVersion({ batch, slugs: [], since: now }); setNote(warning)
     } catch (e) { setNote(e instanceof Error ? e.message : "Could not start. Nothing was made.") } finally { setBusy("") }
@@ -251,8 +267,12 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
     </div>
     {t.cannot_match.length > 0 && <p className="re-gap"><b>Not matched yet:</b> {t.cannot_match.join("; ")}</p>}
 
-    {t.texts.length > 0 && <div className="re-words"><h3>Words on screen</h3>{texts.map((x, i) => <label key={i} className="re-field">{t.texts.length > 1 ? `Text ${i + 1}` : "Text"}
-      <textarea rows={Math.max(1, x.split("\n").length)} value={x} onChange={(e) => setTexts((all) => all.map((v, k) => k === i ? e.target.value : v))} /></label>)}</div>}
+    {t.texts.length > 0 && <div className="re-words"><h3>Words on screen</h3>
+      {t.idea && <p className="re-help">{t.idea}</p>}
+      {modes.includes("new") && <label className="re-field">Who is speaking<select value={voice} onChange={(e) => setVoice(e.target.value)}>{Object.entries(VOICES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
+      {texts.map((x, i) => <div key={i} className="re-word"><label className="re-field">{t.parts[i] || (t.texts.length > 1 ? `Text ${i + 1}` : "Text")}
+        <textarea rows={Math.max(1, x.split("\n").length)} value={x} onChange={(e) => setTexts((all) => all.map((v, k) => k === i ? e.target.value : v))} /></label>
+        <label className="re-check"><input type="checkbox" checked={modes[i] === "new"} onChange={(e) => setModes((all) => all.map((m, k) => k === i ? (e.target.checked ? "new" : "keep") : m))} /> New words in every video</label></div>)}</div>}
     <div className="auto-actions">
       {t.status === "draft"
         ? <button type="button" className="btn re-go" disabled={!!busy || !name.trim()} onClick={() => void edit({ ...changes(), status: "saved" }, "Saved. In about a minute it also shows in Reel Generator and Automations.")}>Save as template</button>
@@ -268,6 +288,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
         <select aria-label="How many versions" value={cuts} disabled={!!busy || !!waiting} onChange={(e) => setCuts(Number(e.target.value))}><option value={1}>1 version</option><option value={3}>3 versions</option><option value={5}>5 versions</option></select>
       </div>
       <p className="auto-when">{total ? `${total} chosen. ` : ""}{t.pictures === 1 ? "Each version uses one clip. Pick several and the best fits are used." : `This one shows ${t.pictures} different pictures. With fewer, each stays on screen longer.`}</p>
+      {t.modes.includes("new") && <label className="re-field">What these are about (optional)<input value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)} placeholder="Fall tryouts" /></label>}
       <label className="re-check"><input type="checkbox" checked={telegram} onChange={(e) => setTelegram(e.target.checked)} /> Also send to Telegram for review</label>
       <button type="button" className="btn re-go" disabled={!!busy || !total || !!waiting} onClick={() => void make()}>{busy === "make" ? "Starting…" : waiting ? "Making…" : cuts === 1 ? "Make 1 version" : `Make ${cuts} versions`}</button>
       {version && version.slugs.length > 0 && <div className={"re-versions" + (t.wide ? " is-wide" : "")}>{version.slugs.map((s, i) => <figure key={s}><video controls playsInline preload="metadata" src={`${PREVIEWS}${version.batch}/${s}.mp4`} /><figcaption>Version {i + 1} <a href={`${PREVIEWS}${version.batch}/${s}.mp4`} target="_blank" rel="noreferrer">Open</a></figcaption></figure>)}</div>}

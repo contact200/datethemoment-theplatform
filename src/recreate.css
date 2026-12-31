@@ -37,3 +37,5 @@ html.dtm-light .re-start,html.dtm-light .re-detail,html.dtm-light .re-job{backgr
 html.dtm-light .re input:not([type=checkbox]),html.dtm-light .re textarea,html.dtm-light .re select{background:#fff;color:#14251f;border-color:#8fa69c}
 html.dtm-light .re-bar{background:#e1e9e4}html.dtm-light .re-bar i{background:#5f9a1e}
 html.dtm-light .re-make{border-color:#d3dfd8}html.dtm-light .re-gap{color:#7a4b00}
+.re-help{margin:0;font-weight:400;font-size:15px;line-height:1.5}
+.re-word{display:grid;gap:4px;width:100%}

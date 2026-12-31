@@ -71,9 +71,9 @@ export default async (req) => {
     const p = await req.json().catch(() => null)
     if (p?.action === "create") {
       const ref = String(p.reference || "").trim()
-      if (!(isLink(ref) || (UPLOAD.test(ref) && !ref.includes(".."))) || !text(p.name, 80) || !p.name.trim() || !text(p.notes || "", 1000)) return json(400, { error: "Check the link and the name." })
+      if (!(isLink(ref) || (UPLOAD.test(ref) && !ref.includes(".."))) || !text(p.name, 80) || !p.name.trim() || !text(p.notes || "", 1000) || !["look", "graphics", "all"].includes(p.follow || "look")) return json(400, { error: "Check the link and the name." })
       const batch = `recreate-${crypto.randomUUID()}`
-      const r = await dispatch("reverse-engineer.yml", { reference_url: ref, style_name: p.name.trim(), notes: p.notes || "", batch_id: batch, sample: "true" })
+      const r = await dispatch("reverse-engineer.yml", { reference_url: ref, style_name: p.name.trim(), notes: p.notes || "", batch_id: batch, sample: "true", follow: p.follow || "look" })
       return r.ok ? json(202, { batch }) : json(502, { error: "GitHub did not start the rebuild." })
     }
     if (p?.action === "edit") {
@@ -85,6 +85,11 @@ export default async (req) => {
         if (!ok) return json(400, { error: "Those words are too long." })
         change.texts = p.texts
       }
+      if (p.modes !== undefined) {
+        if (!p.modes || typeof p.modes !== "object" || Array.isArray(p.modes) || !Object.entries(p.modes).every(([k, v]) => /^\d{1,3}$/.test(k) && (v === "new" || v === "keep"))) return json(400, { error: "Unknown change" })
+        change.modes = p.modes
+      }
+      if (p.voice !== undefined) { if (!/^[a-z0-9_-]{1,60}$/.test(p.voice)) return json(400, { error: "Unknown change" }); change.voice = p.voice }
       if (!STYLE_ID.test(p.id || "") || !Object.keys(change).length) return json(400, { error: "Unknown change" })
       const r = await dispatch("style-edit.yml", { style_id: p.id, change: JSON.stringify(change), batch_id: "" })
       return r.ok ? json(202, { ok: true }) : json(502, { error: "GitHub did not take the change." })

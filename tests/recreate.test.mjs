@@ -22,13 +22,17 @@ test("progress follows the workflow steps", () => {
 })
 test("starts a rebuild", async () => {
   const r = await post({ action: "create", reference: "https://www.instagram.com/p/abc/?img_index=1", name: "California", notes: "" })
-  assert.equal(r.status, 202); assert.match(sent[0][0], /reverse-engineer\.yml/); assert.equal(sent[0][1].inputs.batch_id, (await r.json()).batch)
+  assert.equal(sent[0][1].inputs.follow, "look"); assert.equal(r.status, 202); assert.match(sent[0][0], /reverse-engineer\.yml/); assert.equal(sent[0][1].inputs.batch_id, (await r.json()).batch)
 })
 test("refuses bad requests", async () => {
-  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
+  for (const b of [{ action: "create", reference: "file:///etc/passwd", name: "a" }, { action: "create", reference: "upload:../x/secret", name: "a" }, { action: "edit", id: "../a", name: "b" }, { action: "edit", id: "a" }, { action: "edit", id: "a", status: "gone" }, { action: "edit", id: "a", texts: { x: ["y"] } }, { action: "edit", id: "a", modes: { 0: "maybe" } }, { action: "edit", id: "a", voice: "../b" }, { action: "create", reference: "https://a.b/c", name: "a", follow: "x" }]) { assert.equal((await post(b)).status, 400); assert.equal(sent.length, 0) }
   assert.equal((await post({ action: "edit", id: "a", name: "b" }, "")).status, 401)
 })
 test("renames and saves", async () => {
   assert.equal((await post({ action: "edit", id: "california", name: " West Coast ", status: "saved" })).status, 202)
   assert.deepEqual(JSON.parse(sent[0][1].inputs.change), { name: "West Coast", status: "saved" })
+})
+test("turns changing words on and off", async () => {
+  assert.equal((await post({ action: "edit", id: "california", modes: { 0: "new", 1: "keep" }, voice: "travel" })).status, 202)
+  assert.deepEqual(JSON.parse(sent[0][1].inputs.change), { modes: { 0: "new", 1: "keep" }, voice: "travel" })
 })
