@@ -89,3 +89,10 @@ html.dtm-light .auto .auto-styles button[aria-pressed=true]{background:#2f5410;b
 .auto .auto-section .auto-thumb-empty{aspect-ratio:16/9}
 @media(max-width:640px){.auto-new{margin-left:0}}
 .auto-once{margin-top:14px}.auto-upload{width:100%}.auto-upload .auto-when{margin:0}
+
+.auto-wait{width:100%;box-sizing:border-box;border:1px solid #8a7434;background:#2a2716;border-radius:12px;padding:14px 16px;display:grid;gap:8px;min-width:0}
+.auto-wait-head{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.auto-wait ul{list-style:none;margin:0;padding:0;max-height:264px;overflow:auto;width:100%}
+.auto-wait li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid #544a26;font-size:15px}
+.auto-wait li span{min-width:0;overflow-wrap:anywhere}
+html.dtm-light .auto-wait{background:#fdf7e2;border-color:#c9a93f}html.dtm-light .auto-wait li{border-color:#ead9a0}

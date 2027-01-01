@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { MAX_PICK, openDrivePicker } from "./lib/drivePicker"
-import { ensureIndexed, failedNotice } from "./lib/autoIndex"
+import { ensureIndexed, failedNotice, noneLeft } from "./lib/autoIndex"
+import { NotIndexed, StillIndexing } from "./IndexFiles"
 import { call, madeFiles as files, PREVIEWS, uploadPhotos, uploadReference } from "./lib/recreate"
 import HoverVideo from "./HoverVideo"
 import "./automations.css"
@@ -231,11 +232,12 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
       let items = drive, warning = ""
       const clips = drive.filter((f) => f.kind === "video")
       if (clips.length) {
-        const r = await ensureIndexed(clips, setNote)
+        const r = await ensureIndexed(clips, setNote, "reverse")
         const ok = new Set(r.indexed.map((f) => f.id))
         items = drive.filter((f) => f.kind === "photo" || ok.has(f.id))
         if (r.failed.length) warning = failedNotice(r.failed)
-        if (!items.length && !photos.length) throw new Error(warning || "None of those clips could be read.")
+        if (r.skipped.length) setDrive((all) => all.filter((f) => !r.skipped.some((x) => x.id === f.id)))
+        if (!items.length && !photos.length) throw new Error(noneLeft(r))
       }
       const paths = await uploadPhotos(photos, setNote)
       const batch = `archive-${crypto.randomUUID()}`, now = Date.now()
@@ -278,6 +280,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
         <select aria-label="How many versions" value={cuts} disabled={!!busy || !!waiting} onChange={(e) => setCuts(Number(e.target.value))}><option value={1}>1 version</option><option value={3}>3 versions</option><option value={5}>5 versions</option></select>
       </div>
       <p className="auto-when">{total ? `${total} chosen. ` : ""}{t.pictures === 1 ? "Each version uses one clip. Pick several and the best fits are used." : `This one shows ${t.pictures} different pictures. With fewer, each stays on screen longer.`}</p>
+      {busy === "make" ? <StillIndexing id="reverse" /> : <NotIndexed footage={drive} onRemove={(ids) => setDrive((all) => all.filter((f) => !ids.includes(f.id)))} />}
       {t.modes.includes("new") && <label className="re-field">What these are about (optional)<input value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)} placeholder="Fall tryouts" /></label>}
       <label className="re-check"><input type="checkbox" checked={telegram} onChange={(e) => setTelegram(e.target.checked)} /> Also send to Telegram for review</label>
       <button type="button" className="btn re-go" disabled={!!busy || !total || !!waiting} onClick={() => void make()}>{busy === "make" ? "Starting…" : waiting ? "Making…" : cuts === 1 ? "Make 1 version" : `Make ${cuts} versions`}</button>

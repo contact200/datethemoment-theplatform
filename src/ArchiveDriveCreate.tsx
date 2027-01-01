@@ -9,7 +9,8 @@ export async function fetchRunState(since: number): Promise<string> { try { cons
 
 
 import { supabase } from "./lib/supabase";
-import { ensureIndexed, failedNotice } from "./lib/autoIndex";
+import { ensureIndexed, failedNotice, noneLeft } from "./lib/autoIndex";
+import { StillIndexing } from "./IndexFiles";
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { recordRenderBatch } from "./lib/renderAgain";
@@ -153,6 +154,9 @@ export const lastOneOff = (): OneOff => ({ files: state.files, template: state.t
 export const useOneOffBusy = () => useSyncExternalStore(subscribe, () => state.busy, () => state.busy)
 export function makeOnce(job: OneOff) { if (state.busy) return; setState({ ...job, unindexed: [] }); void create() }
 
+// Moodboards read the picked footage directly, so they never wait for indexing.
+export const needsIndex = (template: string) => template !== "adobe_moodboard" && !template.startsWith("moodboard_")
+
 async function create(seed = 0) {
   if (!state.files.length || state.busy) return
 
@@ -161,11 +165,14 @@ async function create(seed = 0) {
   // (engine pulls frames/photos), so Archive indexing is not required.
   let sentFiles = state.files
   let ensured: { indexed: { id: string; name: string }[]; failed: { id: string; name: string; reason: string }[] } = { indexed: state.files, failed: [] }
-  if (sentTemplate !== "adobe_moodboard" && !sentTemplate.startsWith("moodboard_")) {
+  if (needsIndex(sentTemplate)) {
     setState({ busy: true, status: "Working…" })
-    ensured = await ensureIndexed(state.files, (msg) => setState({ status: msg }))
+    const checked = await ensureIndexed(state.files, (msg) => setState({ status: msg }), "once")
+    ensured = checked
     if (ensured.failed.length) setState({ status: failedNotice(ensured.failed), unindexed: ensured.failed.map((f) => f.name) })
-    if (!ensured.indexed.length) { setState({ busy: false }); return }
+    if (!ensured.indexed.length) { setState({ busy: false, status: noneLeft(checked) }); return }
+    // Skipped clips leave the selection, so "Make a different cut" does not wait for them again.
+    if (checked.skipped.length) setState({ files: state.files.filter((f) => !checked.skipped.some((x) => x.id === f.id)) })
     const sentIds = new Set(ensured.indexed.map((f) => f.id))
     sentFiles = state.files.filter((f) => sentIds.has(f.id))
   }
@@ -207,6 +214,7 @@ export function OneOffResult({ nameOf }: { nameOf: (id: string) => string }) {
       <header><h3>Made once</h3>{batch && <span className="auto-count">{ready.length} of {expected.length || 1} ready</span>}</header>
       <p className="auto-when">{nameOf(template)}{files.length > 0 && `, ${files.length} ${files.length === 1 ? "file" : "files"}`}{dispatchedAt && batch ? <>, started <b>{clock(dispatchedAt)}</b>{dayWord(dispatchedAt) ? " " + dayWord(dispatchedAt) : ""}</> : null}</p>
       {busy ? <WorkingSpinner label={status || "Working…"} /> : batch && !finished && !failed ? <WorkingSpinner label="Rendering. You can leave this page and come back." /> : null}
+      {busy && <StillIndexing id="once" />}
       {!busy && failed && !finished && <p role="status">The render failed on GitHub. Try again, or use different clips.</p>}
       {!busy && status && !/^(Rendering…|Failed\.|Every version is ready below\.)$/.test(status) && <p role="status">{status}</p>}
       {batch && ready.length > 0 && <div className="auto-grid">{ready.map((slug) => {
