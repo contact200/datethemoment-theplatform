@@ -9,9 +9,9 @@ import "./automations.css"
 import "./recreate.css"
 
 // Link or video in -> the engine rebuilds it as a template -> he checks it next
-// to the original, changes the words, saves it under his own name, and fills it
-// with his clips or photos. Saved templates also appear in Reel Generator and
-// Automations.
+// to the original, renames it, changes the words, and fills it
+// with his clips or photos. Every rebuild is a template right away, here and in
+// Automations. Removing one hides it in both.
 type Template = { id: string; name: string; description: string; status: "draft" | "saved" | "hidden"; batch_id: string; created_at: string; url: string; seconds: number; shots: number; pictures: number; wide: boolean; texts: string[][]; modes: Mode[]; parts: string[]; voice: string; idea: string; sound: Sound; changes: boolean; cannot_match: string[] }
 type Mode = "new" | "keep"
 type Sound = "music" | "effects" | "clips"
@@ -78,8 +78,8 @@ export default function ReverseEngineer() {
           const made = (await load()).find((t) => t.batch_id === batch)
           if (!live) return
           remember(null); setJob(null); setProgress(null)
-          if (made) setOpen(made.id)
-          if (p.sample_failed) setMessage("The template is ready. The sample with your footage did not finish, so pick clips below to try it.")
+          if (made) { setOpen(made.id); setMessage("Added to your templates. In about a minute it also shows in Automations.") }
+          if (p.sample_failed) setMessage("Added to your templates. The sample with your footage did not finish, so pick clips below to try it.")
         }
       } catch { /* next tick */ }
     }
@@ -98,7 +98,7 @@ export default function ReverseEngineer() {
       if (file) {
         ref = await uploadReference(file)
       }
-      const title = name.trim() || "New template"
+      const title = name.trim() || `Template ${(templates?.length ?? 0) + 1}`
       const d = await call("recreate", { action: "create", reference: ref, name: title, notes: notes.trim(), follow })
       const next = { batch: d.batch as string, name: title, url: file ? "" : link, notes: notes.trim(), follow }
       remember(next); setProgress(null); setJob(next); setReference(""); setFile(null); setName(""); setNotes(""); setMessage("")
@@ -117,12 +117,11 @@ export default function ReverseEngineer() {
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not cancel. Try again.") } finally { setBusy(false) }
   }
   const change = (id: string, patch: Partial<Template>) => setTemplates((all) => (all ?? []).map((t) => t.id === id ? { ...t, ...patch } : t).filter((t) => t.status !== "hidden"))
-  const drafts = (templates ?? []).filter((t) => t.status === "draft"), saved = (templates ?? []).filter((t) => t.status === "saved")
   const current = (templates ?? []).find((t) => t.id === open)
 
   return <div className="auto re">
     <div className="auto-head"><h2>Reverse Engineer</h2></div>
-    <p className="auto-hint">Paste a video you like. You get a template with the same cuts, text, color and movement, filled with your own clips or photos.</p>
+    <p className="auto-hint">Paste a video you like. You get a template with the same cuts, text, color and movement. It goes straight into Automations, ready for your own clips or photos.</p>
 
     <section className="re-start">
       <div className="re-link">
@@ -158,8 +157,7 @@ export default function ReverseEngineer() {
     {current && <Detail key={current.id} t={current} onChange={(p) => change(current.id, p)} onClose={() => setOpen(null)} />}
 
     {templates === null ? <p className="auto-hint">Loading your templates…</p> : <>
-      {drafts.length > 0 && <Shelf title="Drafts" list={drafts} open={open} onOpen={setOpen} />}
-      <Shelf title="My templates" list={saved} open={open} onOpen={setOpen} empty="Nothing saved yet. Recreate a video, then save the ones you like." />
+      <Shelf title="My templates" list={templates} open={open} onOpen={setOpen} empty="Nothing here yet. Recreate a video and it shows up here and in Automations." />
     </>}
   </div>
 }
@@ -225,7 +223,7 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
   const changes = () => ({ ...(name.trim() && name.trim() !== t.name ? { name: name.trim() } : {}), ...(worded ? { texts: Object.fromEntries(lines.flatMap((l, i) => l.length ? [[String(i), l]] : [])) } : {}), ...(modes.join() !== t.modes.join() ? { modes: Object.fromEntries(modes.map((m, i) => [String(i), m])) } : {}), ...(voice !== t.voice ? { voice } : {}), ...(sound !== t.sound ? { sound } : {}) })
 
   async function choose() {
-    try { const got = await openDrivePicker(MAX_PICK, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
+    try { const got = await openDrivePicker(MAX_PICK, "both"); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") }
   }
   async function make() {
     setBusy("make"); setFailed(false); setVersion(null)
@@ -268,10 +266,8 @@ function Detail({ t, onChange, onClose }: { t: Template; onChange: (p: Partial<T
       <label className="re-field">Every video gets<select value={sound} onChange={(e) => setSound(e.target.value as Sound)}>{(Object.keys(SOUNDS) as Sound[]).map((k) => <option key={k} value={k}>{SOUNDS[k]}</option>)}</select></label>
       {t.changes && <p className="re-help">Each video from this template also gets its own look. Looks and words are never used twice.</p>}</div>
     <div className="auto-actions">
-      {t.status === "draft"
-        ? <button type="button" className="btn re-go" disabled={!!busy || !name.trim()} onClick={() => void edit({ ...changes(), status: "saved" }, "Saved. In about a minute it also shows in Reel Generator and Automations.")}>Save as template</button>
-        : <button type="button" className="btn re-go" disabled={!!busy || !Object.keys(changes()).length} onClick={() => void edit(changes(), "Saved.")}>Save changes</button>}
-      <button type="button" className="btn is-danger" disabled={!!busy} onClick={() => { if (window.confirm(`Remove "${t.name}"? Automations already using it keep working.`)) void edit({ status: "hidden" }, "") }}>{t.status === "draft" ? "Discard" : "Remove"}</button>
+      <button type="button" className="btn re-go" disabled={!!busy || !Object.keys(changes()).length} onClick={() => void edit(changes(), "Saved.")}>Save changes</button>
+      <button type="button" className="btn is-danger" disabled={!!busy} onClick={() => { if (window.confirm(`Remove "${t.name}"? Automations already using it keep working.`)) void edit({ status: "hidden" }, "") }}>Remove</button>
     </div>
 
     <div className="re-make"><h3>Make versions with your footage</h3>

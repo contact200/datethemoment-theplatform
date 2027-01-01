@@ -25,7 +25,7 @@ const isLink = (v) => { try { return v.length <= 1000 && new URL(v).protocol ===
 const STEPS = [
   ["Get the video", "Getting the video", "That link could not be downloaded. Upload the video instead."],
   ["Rebuild it", "Studying every frame and rebuilding it", "The video downloaded, but rebuilding it failed."],
-  ["Save the draft", "Saving the draft", "The rebuild worked, but saving it failed."],
+  ["Save the draft", "Adding it to your templates", "The rebuild worked, but saving it failed."],
   ["Try it with your footage", "Trying it with your footage", ""],
 ]
 

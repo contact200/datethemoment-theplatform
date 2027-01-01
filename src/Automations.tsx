@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureIndexed, failedNotice, indexedSet } from "./lib/autoIndex";
 import { supabase } from "./lib/supabase";
-import { openDrivePicker } from "./lib/drivePicker";
+import { openDrivePicker, warmDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 
-import { TEMPLATES, WorkingSpinner, listPreviewSlugs } from "./ArchiveDriveCreate";
+import { OneOffResult, TEMPLATES, VARIATION_COUNTS, WorkingSpinner, lastOneOff, listPreviewSlugs, makeOnce, useOneOffBusy } from "./ArchiveDriveCreate";
+import UploadCreate from "./UploadCreate";
 import ReelFeedback from "./ReelFeedback";
 import HoverVideo from "./HoverVideo";
 import { clock, countdown, dayWord, every, fullDate } from "./lib/time";
 import "./automations.css";
 
 // Each automation is its own style + footage + timer + switch. Pausing or
-// running one never touches another, even when they share a style.
+// running one never touches another, even when they share a style. The same form
+// also makes videos just once, which used to be the separate Reel Generator.
 type Automation = { id: string; name?: string | null; enabled: boolean; template: string; cadence_hours: number; cadence_minutes?: number | null; next_run_at?: string | null; footage: DriveFootageItem[]; last_run_at: string | null; last_batch_id: string | null; archived_at?: string | null; created_at?: string };
 type Run = { id: string; automation_id: string; batch_id: string; template: string; status: string; source: string; created_at: string; detail: string | null };
 type Style = { id: string; name: string; learned: boolean };
@@ -37,7 +39,7 @@ export default function Automations() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"once" | "timer" | null>(null);
   const [gensOpen, setGensOpen] = useState(() => { try { return localStorage.getItem("dtm-generations-open") === "1"; } catch { return false; } });
   const showGens = (open: boolean) => { setGensOpen(open); try { localStorage.setItem("dtm-generations-open", open ? "1" : "0"); } catch { /* not remembered */ } };
   const [now, setNow] = useState(() => Date.now());
@@ -45,7 +47,7 @@ export default function Automations() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [libraryStyles, setLibraryStyles] = useState<Array<{ id: string; name: string }>>([]);
-  useEffect(() => { void (async () => { try { const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); const d = await r.json(); if (r.ok && Array.isArray(d.styles)) { const slug = (v?: string) => String(v ?? "").trim().toLowerCase().replace(/^reverse_engineer:/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); const seen = new Set(TEMPLATES.flatMap(([v, l]) => [slug(v), slug(l)])); setLibraryStyles(d.styles.flatMap((s: { id?: string; name?: string }) => { if (!s.id) return []; const id = String(s.id).replace(/^reverse_engineer:/i, ""); const name = String(s.name ?? id).replace(/^reverse_engineer:/i, ""); const keys = [slug(id), slug(name)]; if (keys.some((k) => seen.has(k))) return []; keys.forEach((k) => seen.add(k)); return [{ id, name }]; })); } } catch { /* numbered-archive templates still work */ } })(); }, []);
+  useEffect(() => { void (async () => { try { const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }; const r = await fetch("/.netlify/functions/style-library", { headers: { Authorization: "Bearer " + (data.session?.access_token ?? "") } }); const d = await r.json(); if (r.ok && Array.isArray(d.styles)) { const slug = (v?: string) => String(v ?? "").trim().toLowerCase().replace(/^reverse_engineer:/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); const seen = new Set(TEMPLATES.flatMap(([v, l]) => [slug(v), slug(l)])); setLibraryStyles(d.styles.flatMap((s: { id?: string; name?: string; recreated?: boolean }) => { if (!s.id) return []; const id = String(s.id).replace(/^reverse_engineer:/i, ""); const name = String(s.name ?? id).replace(/^reverse_engineer:/i, ""); const keys = s.recreated ? [slug(id)] : [slug(id), slug(name)]; if (keys.some((k) => seen.has(k))) return []; keys.forEach((k) => seen.add(k)); return [{ id, name }]; })); } } catch { /* numbered-archive templates still work */ } })(); }, []);
 
   const styles: Style[] = [...TEMPLATES.map(([id, name]) => ({ id: String(id), name: String(name), learned: false })), ...libraryStyles.map((x) => ({ ...x, learned: true }))];
   const nameOf = (id: string) => styles.find((x) => x.id === id)?.name ?? id;
@@ -83,7 +85,7 @@ export default function Automations() {
     const { data, error } = await supabase!.from("reel_automations").insert({ ...(draft.name ? { name: draft.name } : {}), template: draft.template, footage: draft.footage, cadence_minutes: m, cadence_hours: Math.min(168, Math.max(1, Math.ceil(m / 60))), enabled: false }).select("*").single();
     if (error) return plain(error);
     const made = data as Automation;
-    setAutos((all) => [...(all ?? []), made]); setAdding(false);
+    setAutos((all) => [...(all ?? []), made]); setAdding(null);
     if (start) void startOne(made);
     else { say(made.id, "Saved, not running."); void indexPool(made.id, made.footage); }
     return "";
@@ -227,7 +229,7 @@ export default function Automations() {
               ? <button type="button" className="btn is-quiet" disabled={busy[a.id]} onClick={() => void save(a, { enabled: false }, "Paused. The others keep going.")}>Pause</button>
               : <button type="button" className="btn" disabled={busy[a.id] || !a.footage.length} onClick={() => void startOne(a)}>Start</button>}
             <button type="button" className="btn is-quiet" disabled={busy[a.id] || !a.footage.length} onClick={() => void runNow(a)}>Run now</button>
-            <button type="button" className="btn is-quiet" onClick={() => { setAdding(false); setEditing(editing === a.id ? null : a.id); }} aria-expanded={editing === a.id}>Edit</button>
+            <button type="button" className="btn is-quiet" onClick={() => { setAdding(null); setEditing(editing === a.id ? null : a.id); }} aria-expanded={editing === a.id}>Edit</button>
           </div>
           {notes[a.id] && <p role="status" className="auto-when">{notes[a.id]}</p>}
         </div>
@@ -239,15 +241,18 @@ export default function Automations() {
     <div className="auto">
       <div className="auto-head">
         <h2>Automations</h2>
-        <button type="button" className="btn" onClick={() => { setEditing(null); setAdding(true); }} disabled={adding}>New automation</button>
+        <div className="auto-actions auto-new"><button type="button" className="btn" onClick={() => { setEditing(null); setAdding("once"); }} disabled={adding === "once"}>Make a video now</button>
+          <button type="button" className="btn is-quiet" onClick={() => { setEditing(null); setAdding("timer"); }} disabled={adding === "timer"}>New automation</button></div>
       </div>
-      <p className="auto-hint">Each one has its own style, footage and timer. Pausing one leaves the rest alone.</p>
+      <p className="auto-hint">Make a video once, or put it on a timer. Each automation has its own style, footage and timer.</p>
       {status && <p role="status">{status}</p>}
 
-      {adding && <Editor key="new" styles={styles} pools={autos.filter((a) => a.footage.length).map((a) => ({ id: a.id, name: titleOf(a), footage: a.footage }))} onCreate={create} onClose={() => setAdding(false)} />}
+      {adding && <Editor key={adding} once={adding === "once"} styles={styles} pools={autos.filter((a) => a.footage.length).map((a) => ({ id: a.id, name: titleOf(a), footage: a.footage }))} onCreate={create} onClose={() => setAdding(null)} />}
       {selected && <Editor key={selected.id} auto={selected} title={titleOf(selected)} styles={styles} pools={[]} busy={!!busy[selected.id]} onSave={(patch) => save(selected, patch)} onFootage={(f) => void indexPool(selected.id, f)}
         onCopy={() => void create({ name: titleOf(selected) + " copy", template: selected.template, footage: selected.footage, minutes: minutesOf(selected) }, false).then((err) => { if (err) say(selected.id, err); else setEditing(null); })}
         onRemove={() => void remove(selected)} onClose={() => setEditing(null)} />}
+
+      <OneOffResult nameOf={nameOf} />
 
       <section className="auto-section">
         <header><h3>Running</h3><span className="auto-count">{running.length}</span></header>
@@ -301,10 +306,14 @@ export default function Automations() {
 }
 
 type Pool = { id: string; name: string; footage: DriveFootageItem[] };
-function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, onCreate, onCopy, onRemove, onClose }: { auto?: Automation; title?: string; styles: Style[]; pools: Pool[]; busy?: boolean; onSave?: (p: Patch) => Promise<boolean>; onFootage?: (f: DriveFootageItem[]) => void; onCreate?: (d: { name: string; template: string; footage: DriveFootageItem[]; minutes: number }, start: boolean) => Promise<string>; onCopy?: () => void; onRemove?: () => void; onClose: () => void }) {
+function Editor({ auto, once: startOnce = false, title, styles, pools, busy = false, onSave, onFootage, onCreate, onCopy, onRemove, onClose }: { auto?: Automation; once?: boolean; title?: string; styles: Style[]; pools: Pool[]; busy?: boolean; onSave?: (p: Patch) => Promise<boolean>; onFootage?: (f: DriveFootageItem[]) => void; onCreate?: (d: { name: string; template: string; footage: DriveFootageItem[]; minutes: number }, start: boolean) => Promise<string>; onCopy?: () => void; onRemove?: () => void; onClose: () => void }) {
   const [name, setName] = useState(auto?.name ?? "");
-  const [picked, setPicked] = useState<string[]>(auto ? splitStyles(auto.template) : []);
-  const [footage, setFootage] = useState<DriveFootageItem[]>(auto?.footage ?? []);
+  const [once, setOnce] = useState(startOnce);
+  const [last] = useState(() => startOnce ? lastOneOff() : null);
+  const [cuts, setCuts] = useState(last?.variations ?? 1);
+  const making = useOneOffBusy();
+  const [picked, setPicked] = useState<string[]>(auto ? splitStyles(auto.template) : last?.files.length ? [last.template] : []);
+  const [footage, setFootage] = useState<DriveFootageItem[]>(auto?.footage ?? last?.files ?? []);
   const [minutes, setMinutes] = useState(String(auto ? minutesOf(auto) : 1440));
   const [find, setFind] = useState("");
   const [message, setMessage] = useState("");
@@ -314,6 +323,7 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
   const presets = ["60", "1440", "2880", "10080"];
   const [custom, setCustom] = useState(!presets.includes(minutes));
   const top = useRef<HTMLElement>(null);
+  useEffect(() => { warmDrivePicker(); }, []);
   useEffect(() => { top.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, []);
   useEffect(() => {
     let live = true;
@@ -322,7 +332,8 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
     return () => { live = false; };
   }, [footage]);
   const mins = Math.min(10080, Math.max(5, Math.round(Number(minutes)) || 0));
-  const problem = !picked.length ? "Choose a style." : !footage.length ? "Choose footage from Drive." : Number(minutes) < 5 ? "The shortest repeat is 5 minutes." : "";
+  const problem = !picked.length ? "Choose a style." : !footage.length ? "Choose footage from Drive." : !once && Number(minutes) < 5 ? "The shortest repeat is 5 minutes." : "";
+  const single = picked[0] === "all_versions" || picked[0] === "youtubelong";
   const shown = styles.filter((s) => picked.includes(s.id) || s.name.toLowerCase().includes(find.trim().toLowerCase()));
   shown.sort((a, b) => Number(picked.includes(b.id)) - Number(picked.includes(a.id)) || Number(b.learned) - Number(a.learned));
 
@@ -334,6 +345,7 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
   }
   async function submit(start: boolean) {
     setTried(true); if (problem) return;
+    if (once) { makeOnce({ files: footage, template: picked[0], variations: single ? 1 : cuts }); onClose(); return; }
     setWorking(true); setMessage("");
     const template = picked.join(",");
     if (auto) {
@@ -345,13 +357,14 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
     setWorking(false);
   }
   const off = working || busy;
+  const heading = auto ? "Edit " + title : once ? "Make a video now" : "New automation";
   return (
-    <section className="auto-edit" ref={top} aria-label={auto ? "Edit " + title : "New automation"}>
-      <header><h3>{auto ? "Edit " + title : "New automation"}</h3><button type="button" className="btn is-quiet" onClick={onClose}>Close</button></header>
+    <section className="auto-edit" ref={top} aria-label={heading}>
+      <header><h3>{heading}</h3><button type="button" className="btn is-quiet" onClick={onClose}>Close</button></header>
 
       <fieldset><legend>Style</legend>
         <input type="search" aria-label="Find a style" placeholder="Find a style" value={find} onChange={(e) => setFind(e.target.value)} />
-        <div className="auto-styles">{shown.map((s) => <button key={s.id} type="button" aria-pressed={picked.includes(s.id)} onClick={() => setPicked((p) => p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id])}>{s.name}{s.learned && <small>Yours</small>}</button>)}
+        <div className="auto-styles">{shown.map((s) => <button key={s.id} type="button" aria-pressed={picked.includes(s.id)} onClick={() => setPicked((p) => once ? [s.id] : p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id])}>{s.name}{s.learned && <small>Yours</small>}</button>)}
           {!shown.length && <p className="auto-hint">No style matches that.</p>}</div>
         {picked.length > 1 && <p className="auto-when">Every run makes one video in each of these {picked.length} styles.</p>}
       </fieldset>
@@ -363,17 +376,20 @@ function Editor({ auto, title, styles, pools, busy = false, onSave, onFootage, o
           {footage.length > 0 && <button type="button" className="btn is-quiet" disabled={off} onClick={() => setFootage([])}>Clear</button>}
           {pools.length > 0 && <select aria-label="Use the footage of another automation" value="" disabled={off} onChange={(e) => { const p = pools.find((x) => x.id === e.target.value); if (p) setFootage(p.footage); }}><option value="">Copy from another automation</option>{pools.map((p) => <option key={p.id} value={p.id}>{p.name} ({files(p.footage.length)})</option>)}</select>}
         </div>
+        {once && picked.length > 0 && <div className="auto-upload"><p className="auto-when">Clips on this device instead? They upload, then the video starts on its own in the style above.</p><UploadCreate template={picked[0]} /></div>}
         {footage.length > 0 && <details className="auto-files"><summary>Show files{notReady.length ? ` (${notReady.length} not ready yet)` : ""}</summary><ul>{footage.map((f) => <li key={f.id}>{f.name}{notReady.includes(f.id) ? " (not ready yet)" : ""}</li>)}</ul></details>}
       </fieldset>
 
       <div className="auto-two">
-        <label>Repeat <span><select value={custom ? "custom" : minutes} onChange={(e) => { if (e.target.value === "custom") setCustom(true); else { setCustom(false); setMinutes(e.target.value); } }}><option value="60">Every hour</option><option value="1440">Every day</option><option value="2880">Every 2 days</option><option value="10080">Every week</option><option value="custom">Custom minutes</option></select>
-          {custom && <input aria-label="Minutes between runs" type="number" min={5} max={10080} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} />}</span></label>
-        <label>Name (optional) <input value={name} maxLength={80} placeholder={picked.length ? picked.map((id) => styles.find((s) => s.id === id)?.name ?? id).join(" + ") : "Home games"} onChange={(e) => setName(e.target.value)} /></label>
+        <label>When <span><select value={once ? "once" : custom ? "custom" : minutes} onChange={(e) => { const only = e.target.value === "once"; setOnce(only); if (only) setPicked((p) => p.slice(0, 1)); else if (e.target.value === "custom") setCustom(true); else { setCustom(false); setMinutes(e.target.value); } }}>{!auto && <option value="once">Just once, now</option>}<option value="60">Every hour</option><option value="1440">Every day</option><option value="2880">Every 2 days</option><option value="10080">Every week</option><option value="custom">Custom minutes</option></select>
+          {custom && !once && <input aria-label="Minutes between runs" type="number" min={5} max={10080} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} />}</span></label>
+        {once ? <label>How many <span><select value={single ? 1 : cuts} disabled={single} onChange={(e) => setCuts(Number(e.target.value))}>{VARIATION_COUNTS.map((n) => <option key={n} value={n}>{n === 1 ? "1 version" : `${n} versions`}</option>)}</select></span></label>
+          : <label>Name (optional) <input value={name} maxLength={80} placeholder={picked.length ? picked.map((id) => styles.find((s) => s.id === id)?.name ?? id).join(" + ") : "Home games"} onChange={(e) => setName(e.target.value)} /></label>}
       </div>
 
       <div className="auto-actions">
         {auto ? <button type="button" className="btn" disabled={off} onClick={() => void submit(false)}>Save changes</button>
+          : once ? <button type="button" className="btn" disabled={off || making} onClick={() => void submit(true)}>{making ? "Still getting the last one ready…" : "Make it"}</button>
           : <><button type="button" className="btn" disabled={off} onClick={() => void submit(true)}>Create and start</button><button type="button" className="btn is-quiet" disabled={off} onClick={() => void submit(false)}>Create paused</button></>}
         {onCopy && <button type="button" className="btn is-quiet" disabled={off} onClick={onCopy}>Duplicate</button>}
         {onRemove && <button type="button" className="btn is-danger" disabled={off} onClick={onRemove}>Remove</button>}
