@@ -1,7 +1,7 @@
 // node --test tests/recreate.test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import { ideaHubs } from "../netlify/functions/style-library.mjs"
+import library, { ideaHubs } from "../netlify/functions/style-library.mjs"
 import handler, { adInputs, progressFrom } from "../netlify/functions/recreate.mjs"
 
 const step = (name, status, conclusion = null) => ({ name, status, conclusion })
@@ -68,4 +68,16 @@ test("1000 clips fit in one GitHub run", async () => {
   const out = fitForGitHub(enc(items))
   assert.ok(out.length < 60000, String(out.length)); assert.equal(JSON.parse(Buffer.from(out, "base64url")).length, 1000)
   assert.equal(fitForGitHub(enc(items.slice(0, 50))), enc(items.slice(0, 50)))
+})
+
+test("a rebuilt video is offered everywhere until it is removed", async () => {
+  const usual = globalThis.fetch, recreation = { shots: [{ n: 30 }], fps: 30, width: 9, height: 16 }
+  const styles = { made: { name: "Made", status: "draft", recreation }, kept: { name: "Kept", status: "saved", recreation }, gone: { name: "Gone", status: "hidden", recreation }, old: { name: "Old" } }
+  globalThis.fetch = async (url) => String(url).includes("/auth/v1/user") ? new Response(JSON.stringify({ id: "u" }))
+    : String(url).includes("/contents/") ? new Response(JSON.stringify(Object.keys(styles).map((id) => ({ type: "file", name: id + ".json", url: "https://x/" + id }))))
+    : new Response(JSON.stringify(styles[String(url).split("/").pop()]))
+  try {
+    const r = await (await library(new Request("https://p/x", { headers: { authorization: "Bearer a" } }))).json()
+    assert.deepEqual(r.styles.map((s) => s.id).sort(), ["kept", "made", "old"])
+  } finally { globalThis.fetch = usual }
 })

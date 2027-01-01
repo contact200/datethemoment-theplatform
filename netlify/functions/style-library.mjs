@@ -26,7 +26,7 @@ async function verifySupabaseUser(req) {
 function template(s) {
   const r = s.recreation
   if (!r) return {}
-  return { recreated: true, status: s.status || "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), modes: (r.texts || []).map((_, i) => r.copy?.roles?.[i]?.mode === "new" ? "new" : "keep"), parts: (r.texts || []).map((t) => t.scene === undefined ? "" : `Screen ${t.scene + 1}, ${{ label: "small text", title: "main words", line: "supporting line" }[t.part] || "text"}`), voice: r.copy?.voice || "business", idea: r.copy?.idea || "", sound: s.sound || "music", changes: !!r.copy && (s.follow || "look") === "look", cannot_match: s.about?.cannot_match || [] }
+  return { recreated: true, status: s.status === "hidden" ? "hidden" : "saved", batch_id: s.batch_id || "", created_at: s.created_at || "", url: s.source?.url || "", seconds: Math.round(r.shots.reduce((n, x) => n + x.n, 0) / r.fps * 10) / 10, shots: r.shots.length, pictures: r.shots.reduce((n, x) => n + (x.layout?.length || 1), 0), wide: r.width > r.height, texts: (r.texts || []).map((t) => t.lines), modes: (r.texts || []).map((_, i) => r.copy?.roles?.[i]?.mode === "new" ? "new" : "keep"), parts: (r.texts || []).map((t) => t.scene === undefined ? "" : `Screen ${t.scene + 1}, ${{ label: "small text", title: "main words", line: "supporting line" }[t.part] || "text"}`), voice: r.copy?.voice || "business", idea: r.copy?.idea || "", sound: s.sound || "music", changes: !!r.copy && (s.follow || "look") === "look", cannot_match: s.about?.cannot_match || [] }
 }
 // One Idea Hub per voice: it takes turns through his saved references.
 export function ideaHubs(styles) {
@@ -56,9 +56,9 @@ export default async (req) => {
       return { id, name, description, source: "reverse-engineered", ...more }
     }))).filter(Boolean)
     styles.sort((a, b) => a.name.localeCompare(b.name))
-    // Drafts and hidden templates stay off the pickers until he saves them.
+    // Every rebuilt video is offered everywhere unless he removed it.
     const everything = new URL(req.url).searchParams.has("all")
-    return json(200, { styles: everything ? [...ideaHubs(styles), ...styles] : [...ideaHubs(styles), ...styles.filter((s) => !s.status || s.status === "saved")], degraded: false })
+    return json(200, { styles: everything ? [...ideaHubs(styles), ...styles] : [...ideaHubs(styles), ...styles.filter((s) => s.status !== "hidden")], degraded: false })
   } catch (err) {
     return json(200, { styles: FALLBACK.map((s) => ({ ...s, description: "", source: "reverse-engineered" })), degraded: true, detail: String((err && err.message) || err) })
   }

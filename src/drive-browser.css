@@ -1,0 +1,39 @@
+.drv{--bg:#101c21;--card:#1b2c33;--line:#36505a;--ink:#f1f6f6;--soft:#a9bbc0;--on:#c9f072;--on-ink:#14251f;
+ width:min(900px,100vw);height:min(860px,100dvh);max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:18px;background:var(--bg);color:var(--ink);font-family:Manrope,Figtree,sans-serif;overflow:hidden}
+.drv[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.drv::backdrop{background:rgba(4,9,11,.72)}
+html.dtm-light .drv{--bg:#fff;--card:#eef3f0;--line:#b9cbc2;--ink:#14251f;--soft:#4c635b;--on:#2f5410;--on-ink:#fff}
+.drv *{box-sizing:border-box}
+.drv button{font-family:inherit;font-size:15px;font-weight:600;line-height:1.25;color:inherit;min-height:44px;cursor:pointer;touch-action:manipulation}
+.drv button:disabled{cursor:default;opacity:.5}
+.drv button:focus-visible,.drv input:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.drv-top{display:grid;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid var(--line)}
+.drv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.drv h2{font-size:22px;letter-spacing:-.02em;margin:0}
+.drv input{font-family:inherit;font-size:16px;width:100%;min-height:46px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.drv .drv-plain{background:none;border:0;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.drv .drv-all{flex:none;white-space:nowrap}
+.drv-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.drv .drv-tabs button{padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:none}
+.drv .drv-tabs button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--on-ink)}
+.drv-path{min-width:0;font-size:15px;overflow-wrap:anywhere}
+.drv-list{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 16px;display:grid;gap:14px;align-content:start;justify-items:start}
+.drv-note{margin:0;font-size:15px;line-height:1.5;color:var(--soft)}
+.drv-folders,.drv-files{display:grid;gap:10px;width:100%}
+.drv-folders{grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))}
+.drv .drv-folders button{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 14px;text-align:left;border:0;border-radius:10px;background:var(--card)}
+.drv-folders svg{flex:none;color:var(--soft)}
+.drv-folders span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drv-files{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.drv .drv-files button{display:grid;gap:6px;align-content:start;min-width:0;padding:0 0 8px;text-align:left;background:none;border:0}
+.drv-pic{position:relative;display:block;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.drv-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.drv-pic img[hidden]{display:none}
+.drv-pic i{position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:800 16px/1 sans-serif;border:2px solid #fff;background:rgba(8,14,17,.45)}
+.drv-pic small{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:6px;font-size:13px;background:rgba(8,14,17,.78);color:#fff;font-variant-numeric:tabular-nums}
+.drv-files button[aria-pressed=true] .drv-pic{outline:3px solid var(--on);outline-offset:-3px}
+.drv-files button[aria-pressed=true] .drv-pic i{background:var(--on);border-color:var(--on);color:var(--on-ink)}
+.drv-name{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drv-foot{display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.drv .drv-go{min-height:50px;padding:12px 22px;border:0;border-radius:12px;background:var(--on);color:var(--on-ink);font-weight:800;font-size:16px}
+@media(max-width:640px){.drv{width:100vw;height:100dvh;border-radius:0}.drv-files{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.drv-foot .drv-go{flex:1}}

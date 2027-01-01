@@ -118,7 +118,7 @@ export default function CreateAd() {
       <label className="re-field">Style
         <select value={from === "new" ? "+new" : style} disabled={busy || styles === null} onChange={(e) => { if (e.target.value === "+new") setFrom("new"); else { setFrom("saved"); setStyle(e.target.value) } }}>
           {styles === null && <option value="">Loading your styles…</option>}
-          {(styles ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}{s.status === "draft" ? " (draft)" : ""}</option>)}
+          {(styles ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           <option value="+new">Use a new video as the style</option>
         </select></label>
       {from === "new" && <div className="re-link">
@@ -132,7 +132,7 @@ export default function CreateAd() {
 
       <div className="re-field"><span>Your footage</span>
         <div className="auto-actions">
-          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void (async () => { try { const got = await openDrivePicker(MAX_PICK, true); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") } })()}>Choose from Drive</button>
+          <button type="button" className="btn is-quiet" disabled={busy} onClick={() => void (async () => { try { const got = await openDrivePicker(MAX_PICK, "both"); if (got) setDrive(got) } catch (e) { setNote(e instanceof Error ? e.message : "Google Drive did not open.") } })()}>Choose from Drive</button>
           <button type="button" className="btn is-quiet" disabled={busy} onClick={() => photoInput.current?.click()}>Upload photos</button>
           <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { setPhotos(Array.from(e.target.files ?? [])); e.currentTarget.value = "" }} />
           <select aria-label="How many versions" value={versions} disabled={busy} onChange={(e) => setVersions(Number(e.target.value))}><option value={1}>1 version</option><option value={3}>3 versions</option><option value={5}>5 versions</option></select>

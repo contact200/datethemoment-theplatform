@@ -63,7 +63,7 @@ html.dtm-light .auto-thumb-empty{background:#eef3f0;color:#4c635b}
 @media(max-width:550px){.auto-grid{grid-template-columns:1fr 1fr;gap:12px}.auto-fold .auto-grid{grid-template-columns:1fr 1fr}.auto-body{padding:12px}.auto .btn{padding:10px 14px}}
 @media(max-width:550px){.auto-gens>div>.auto-grid{grid-template-columns:1fr 1fr}.auto-fold>div{padding:4px 12px 14px}}
 @media(prefers-reduced-motion:reduce){.auto-card.is-on{animation:none}}
-.auto-head .btn{margin-left:auto}
+.auto-new{margin-left:auto}
 .auto-edit{border:1px solid #3d5560;background:#16252b;border-radius:16px;padding:22px;margin:22px 0;display:grid;gap:24px;scroll-margin-top:16px}
 .auto-edit>header{display:flex;justify-content:space-between;align-items:center;gap:14px}
 .auto-edit fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px;justify-items:start}
@@ -87,4 +87,5 @@ html.dtm-light .auto-edit input,html.dtm-light .auto-edit select{background:#fff
 html.dtm-light .auto .auto-styles button{color:#1d3029;border-color:#8fa69c}html.dtm-light .auto .auto-styles button:hover{background:#eef4f0}
 html.dtm-light .auto .auto-styles button[aria-pressed=true]{background:#2f5410;border-color:#2f5410;color:#fff}
 .auto .auto-section .auto-thumb-empty{aspect-ratio:16/9}
-@media(max-width:640px){.auto-head .btn{margin-left:0}}
+@media(max-width:640px){.auto-new{margin-left:0}}
+.auto-once{margin-top:14px}.auto-upload{width:100%}.auto-upload .auto-when{margin:0}
