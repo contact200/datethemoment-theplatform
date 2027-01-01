@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { dispatchToEngine } from "./lib/engine"
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage"
 import { MAX_PICK, openDrivePicker } from "./lib/drivePicker"
-import { ensureIndexed, failedNotice } from "./lib/autoIndex"
+import { ensureIndexed, failedNotice, noneLeft } from "./lib/autoIndex"
+import { NotIndexed, StillIndexing } from "./IndexFiles"
 import { call, madeFiles, PREVIEWS, uploadPhotos, uploadReference } from "./lib/recreate"
 import "./automations.css"
 import "./recreate.css"
@@ -77,10 +78,11 @@ export default function CreateAd() {
       let items = drive, warning = ""
       const clips = drive.filter((f) => f.kind === "video")
       if (clips.length) {
-        const r = await ensureIndexed(clips, setNote), ok = new Set(r.indexed.map((f) => f.id))
+        const r = await ensureIndexed(clips, setNote, "ad"), ok = new Set(r.indexed.map((f) => f.id))
         items = drive.filter((f) => f.kind === "photo" || ok.has(f.id))
         if (r.failed.length) warning = failedNotice(r.failed)
-        if (!items.length && !photos.length) throw new Error(warning || "None of those clips could be read.")
+        if (r.skipped.length) setDrive((all) => all.filter((f) => !r.skipped.some((x) => x.id === f.id)))
+        if (!items.length && !photos.length) throw new Error(noneLeft(r))
       }
       const paths = await uploadPhotos(photos, setNote), footage = items.length ? encodeDriveItemsB64(items) : ""
       const next: Job = { batch: "", idea: words, style: styles?.find((s) => s.id === style)?.name ?? "New style", versions, since: Date.now(), fresh: from === "new" }
@@ -138,6 +140,7 @@ export default function CreateAd() {
           <select aria-label="How many versions" value={versions} disabled={busy} onChange={(e) => setVersions(Number(e.target.value))}><option value={1}>1 version</option><option value={3}>3 versions</option><option value={5}>5 versions</option></select>
         </div>
         <span className="re-help">{total ? `${total} chosen.` : "Around 10 to 20 clips or photos work best."}</span></div>
+      {busy ? <StillIndexing id="ad" /> : <NotIndexed footage={drive} onRemove={(ids) => setDrive((all) => all.filter((f) => !ids.includes(f.id)))} />}
       <label className="re-check"><input type="checkbox" checked={telegram} onChange={(e) => setTelegram(e.target.checked)} /> Also send to Telegram for review</label>
       <button type="button" className="btn re-go" disabled={busy || !ready || !!running} onClick={() => void make()}>{busy ? "Starting…" : running ? "Making…" : versions === 1 ? "Make my ad" : `Make ${versions} ads`}</button>
       {note && <p role="status" className="re-note">{note}</p>}

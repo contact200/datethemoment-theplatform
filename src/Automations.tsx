@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ensureIndexed, failedNotice, indexedSet } from "./lib/autoIndex";
+import { ensureIndexed, failedNotice, noneLeft } from "./lib/autoIndex";
+import { NotIndexed, StillIndexing } from "./IndexFiles";
 import { supabase } from "./lib/supabase";
 import { openDrivePicker, warmDrivePicker } from "./lib/drivePicker";
 import { encodeDriveItemsB64, type DriveFootageItem } from "./lib/driveFootage";
 
-import { OneOffResult, TEMPLATES, VARIATION_COUNTS, WorkingSpinner, lastOneOff, listPreviewSlugs, makeOnce, useOneOffBusy } from "./ArchiveDriveCreate";
+import { OneOffResult, TEMPLATES, VARIATION_COUNTS, WorkingSpinner, lastOneOff, listPreviewSlugs, makeOnce, needsIndex, useOneOffBusy } from "./ArchiveDriveCreate";
 import UploadCreate from "./UploadCreate";
 import ReelFeedback from "./ReelFeedback";
 import HoverVideo from "./HoverVideo";
@@ -101,9 +102,9 @@ export default function Automations() {
     hold(a.id, true); say(a.id, "Getting clips ready…");
     try {
       const photos = a.footage.filter((f) => f.kind === "photo");
-      const ensured = await ensureIndexed(a.footage.filter((f) => f.kind !== "photo"), (t: string) => say(a.id, t));
+      const ensured = await ensureIndexed(a.footage.filter((f) => f.kind !== "photo"), (t: string) => say(a.id, t), a.id);
       const ok = new Set([...photos, ...ensured.indexed].map((f) => f.id));
-      if (!ok.size) throw new Error(failedNotice(ensured.failed) || "None of these clips could be read.");
+      if (!ok.size) throw new Error(noneLeft(ensured));
       const list = splitStyles(a.template), last = runs.find((r) => r.automation_id === a.id && list.includes(r.template))?.template;
       const style = list.length > 1 && last ? list[(list.indexOf(last) + 1) % list.length] : (list[0] || "auto");
       const res = await fireAutomation({ kind: "numbered_archive", style: "numbered_archive", style_name: style, mode: "plan", photo_urls: [], video_urls: [], batch_id: "autorun-" + a.id + "-" + Date.now(), automation_id: a.id, cadence_minutes: minutesOf(a), source: "manual", drive_items_b64: encodeDriveItemsB64(a.footage.filter((f) => ok.has(f.id)).slice(0, 20)) /* the engine reads the whole pool from this automation; this only has to be valid */, auto_render: true, variations: 1 });
@@ -232,6 +233,7 @@ export default function Automations() {
             <button type="button" className="btn is-quiet" onClick={() => { setAdding(null); setEditing(editing === a.id ? null : a.id); }} aria-expanded={editing === a.id}>Edit</button>
           </div>
           {notes[a.id] && <p role="status" className="auto-when">{notes[a.id]}</p>}
+          <StillIndexing id={a.id} note="Skipped clips stay in this automation for later." />
         </div>
       </article>
     );
@@ -319,18 +321,11 @@ function Editor({ auto, once: startOnce = false, title, styles, pools, busy = fa
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
   const [tried, setTried] = useState(false);
-  const [notReady, setNotReady] = useState<string[]>([]);
   const presets = ["60", "1440", "2880", "10080"];
   const [custom, setCustom] = useState(!presets.includes(minutes));
   const top = useRef<HTMLElement>(null);
   useEffect(() => { warmDrivePicker(); }, []);
   useEffect(() => { top.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, []);
-  useEffect(() => {
-    let live = true;
-    const clips = footage.filter((f) => f.kind !== "photo");
-    if (clips.length) void indexedSet(clips.map((f) => f.id)).then((ok) => { if (live) setNotReady(clips.filter((f) => !ok.has(f.id)).map((f) => f.id)); }).catch(() => {});
-    return () => { live = false; };
-  }, [footage]);
   const mins = Math.min(10080, Math.max(5, Math.round(Number(minutes)) || 0));
   const problem = !picked.length ? "Choose a style." : !footage.length ? "Choose footage from Drive." : !once && Number(minutes) < 5 ? "The shortest repeat is 5 minutes." : "";
   const single = picked[0] === "all_versions" || picked[0] === "youtubelong";
@@ -377,7 +372,8 @@ function Editor({ auto, once: startOnce = false, title, styles, pools, busy = fa
           {pools.length > 0 && <select aria-label="Use the footage of another automation" value="" disabled={off} onChange={(e) => { const p = pools.find((x) => x.id === e.target.value); if (p) setFootage(p.footage); }}><option value="">Copy from another automation</option>{pools.map((p) => <option key={p.id} value={p.id}>{p.name} ({files(p.footage.length)})</option>)}</select>}
         </div>
         {once && picked.length > 0 && <div className="auto-upload"><p className="auto-when">Clips on this device instead? They upload, then the video starts on its own in the style above.</p><UploadCreate template={picked[0]} /></div>}
-        {footage.length > 0 && <details className="auto-files"><summary>Show files{notReady.length ? ` (${notReady.length} not ready yet)` : ""}</summary><ul>{footage.map((f) => <li key={f.id}>{f.name}{notReady.includes(f.id) ? " (not ready yet)" : ""}</li>)}</ul></details>}
+        {!(once && picked.length && !needsIndex(picked[0])) && <NotIndexed footage={footage} onRemove={(ids) => setFootage((all) => all.filter((f) => !ids.includes(f.id)))} />}
+        {footage.length > 0 && <details className="auto-files"><summary>Show files</summary><ul>{footage.map((f) => <li key={f.id}>{f.name}</li>)}</ul></details>}
       </fieldset>
 
       <div className="auto-two">
