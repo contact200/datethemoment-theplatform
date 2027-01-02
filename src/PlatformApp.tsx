@@ -7,11 +7,12 @@ import References from './References'
 import Automations from './Automations'
 import ReverseEngineer from './ReverseEngineer'
 import CreateAd from './CreateAd'
+import ProfilePreview from './ProfilePreview'
 import ScheduleManager from './ScheduleManager'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { ArrowRight, CalendarDays, Megaphone, Camera, CheckCircle2, ChevronDown, Download, FileText, FolderPlus, ImagePlus, LayoutDashboard, Layers, ListChecks, LogOut, Palette, Plus, RefreshCw, ShieldCheck, Sparkles, UploadCloud, WandSparkles } from 'lucide-react'
+import { ArrowRight, CalendarDays, Megaphone, Camera, CheckCircle2, ChevronDown, Download, FileText, FolderPlus, ImagePlus, LayoutDashboard, Layers, ListChecks, LogOut, Palette, Plus, RefreshCw, ScanSearch, ShieldCheck, Sparkles, UploadCloud, WandSparkles } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import TeamManagement from './TeamManagement'
 import type { ImportedEvent } from './lib/pdf'
@@ -23,7 +24,7 @@ type ClubEvent = { id: string; organization_id: string; kind: 'match' | 'trainin
 type Caption = { id: string; organization_id: string; event_id: string; content: string; status: 'draft' | 'approved' }
 type Photo = { id: string; filename: string; storage_path: string; signedUrl?: string }
 type Provision = { status: string; make_folder_id?: number | null; scenario_ids?: Record<string, number> }
-type View = 'ad' | 'automations' | 'photo-reels' | 'references' | 'reverse' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams' | 'needs'
+type View = 'profile' | 'ad' | 'automations' | 'photo-reels' | 'references' | 'reverse' | 'overview' | 'calendar' | 'studio' | 'graphics' | 'photos' | 'branding' | 'teams' | 'needs'
 type PdfFlow = {
   organizationId: string
   filename: string
@@ -492,7 +493,7 @@ export default function PlatformApp() {
   const confirmed = events.filter(ev => ev.status === 'confirmed').length
   const graphicEvent = events.find(e => e.id === graphicEventId) || events[0]
   const overviewSections: { id: View; label: string; icon: typeof LayoutDashboard }[] = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'teams', label: 'Teams', icon: FolderPlus }, { id: 'studio', label: 'Caption Studio', icon: WandSparkles }, { id: 'graphics', label: 'Graphics Studio', icon: Palette }]; const inOverview = overviewSections.some((s) => s.id === view); const navigation: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'ad', label: 'Create an Ad', icon: Megaphone }, { id: 'photo-reels', label: 'Photos 2 Reels', icon: Camera }, { id: 'references', label: 'References', icon: Layers }, { id: 'automations', label: 'Automations', icon: WandSparkles }, { id: 'needs', label: 'Needs Analysis', icon: ListChecks },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'profile', label: 'Profile Preview', icon: ScanSearch }, { id: 'ad', label: 'Create an Ad', icon: Megaphone }, { id: 'photo-reels', label: 'Photos 2 Reels', icon: Camera }, { id: 'references', label: 'References', icon: Layers }, { id: 'automations', label: 'Automations', icon: WandSparkles }, { id: 'needs', label: 'Needs Analysis', icon: ListChecks },
     { id: 'reverse', label: 'Reverse Engineer', icon: Sparkles }, 
     { id: 'photos', label: 'Photography', icon: Camera }, { id: 'branding', label: 'Brand Kit', icon: Palette },
   ]
@@ -806,6 +807,7 @@ export default function PlatformApp() {
 </details>
 <ScheduleManager client={client} organizationId={org.id} onDeleted={() => refreshWorkspace(org)} /></>}
       {view === 'photo-reels' && <PhotoReels />}{view === 'references' && <References organizationId={org.id} />}{view === 'automations' && <><Automations /><details style={{ margin: "40px 0 24px" }}><summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 18 }}>Archive analytics</summary><NumberedArchive /></details></>}{view === 'needs' && <NeedsAnalysis />}
+      {view === 'profile' && <ProfilePreview key={org.id} organizationId={org.id} />}
       {view === 'ad' && <CreateAd />}
       {view === 'reverse' && <ReverseEngineer />}
       {view === 'studio' && (
